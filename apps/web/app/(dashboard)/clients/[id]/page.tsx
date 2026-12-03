@@ -18,6 +18,7 @@ import {
   type CommunicationListItem,
 } from "@/components/communications/log-communication-modal";
 import { ClientAlertsBanner } from "@/components/clients/client-alerts-banner";
+import { ClientAccountHolders } from "@/components/clients/client-account-holders";
 import { ClientPortalAccess } from "@/components/clients/client-portal-access";
 import { ClientIntakeInvite } from "@/components/clients/client-intake-invite";
 import {
@@ -149,6 +150,15 @@ export default function ClientDetailPage() {
       </div>
 
       <ClientAlertsBanner clientId={client.id} canManage />
+
+      <ClientAccountHolders
+        clientId={client.id}
+        clientPortalEnabled={client.portalEnabled}
+        primaryFirstName={client.firstName}
+        primaryLastName={client.lastName}
+        primaryEmail={client.email}
+        primaryPhone={client.phone}
+      />
 
       <ClientPortalAccess
         clientId={client.id}

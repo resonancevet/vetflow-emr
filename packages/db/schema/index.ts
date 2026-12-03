@@ -2,6 +2,7 @@ export * from "./practices";
 export * from "./practice-sequences";
 export * from "./users";
 export * from "./clients";
+export * from "./client-account-holders";
 export * from "./portal-login-tokens";
 export * from "./intake";
 export * from "./patients";

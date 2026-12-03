@@ -22,6 +22,7 @@ import { controlledSubstancesRouter } from "./controlled-substances";
 import { insuranceRouter } from "./insurance";
 import { patientAlertsRouter } from "./patient-alerts";
 import { clientAlertsRouter } from "./client-alerts";
+import { clientAccountHoldersRouter } from "./client-account-holders";
 import { auditRouter } from "./audit";
 import { complianceRouter } from "./compliance";
 import { inventoryKitsRouter } from "./inventory-kits";
@@ -33,6 +34,7 @@ import { staffRemindersRouter } from "./staff-reminders";
 export const appRouter = createRouter({
   auth: authRouter,
   clients: clientsRouter,
+  clientAccountHolders: clientAccountHoldersRouter,
   patients: patientsRouter,
   appointments: appointmentsRouter,
   records: recordsRouter,

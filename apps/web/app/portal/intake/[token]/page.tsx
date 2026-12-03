@@ -31,6 +31,32 @@ type PetForm = {
   behavioralConcerns: string;
 };
 
+type HolderRelationship =
+  | "spouse"
+  | "significant_other"
+  | "parent"
+  | "guardian"
+  | "family_member"
+  | "other";
+
+type HolderForm = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  relationship: HolderRelationship;
+  canAccessPortal: boolean;
+};
+
+const HOLDER_RELATIONSHIP_LABELS: Record<HolderRelationship, string> = {
+  spouse: "Spouse",
+  significant_other: "Significant other",
+  parent: "Parent",
+  guardian: "Guardian",
+  family_member: "Family member",
+  other: "Other",
+};
+
 const emptyPet = (): PetForm => ({
   name: "",
   species: "canine",
@@ -47,6 +73,15 @@ const emptyPet = (): PetForm => ({
   previousVeterinarian: "",
   pastIllnessesSurgeries: "",
   behavioralConcerns: "",
+});
+
+const emptyHolder = (): HolderForm => ({
+  firstName: "",
+  lastName: "",
+  email: "",
+  phone: "",
+  relationship: "spouse",
+  canAccessPortal: true,
 });
 
 const STEPS = [
@@ -91,6 +126,7 @@ export default function IntakeWizardPage() {
   const [registrationSig, setRegistrationSig] =
     useState<IntakeSignatureValue | null>(null);
   const [pets, setPets] = useState<PetForm[]>([emptyPet()]);
+  const [holders, setHolders] = useState<HolderForm[]>([]);
   const [done, setDone] = useState<{ portalUrl: string } | null>(null);
   const [registrationAck, setRegistrationAck] = useState(false);
   const [agreementReadFully, setAgreementReadFully] = useState(false);
@@ -143,6 +179,19 @@ export default function IntakeWizardPage() {
         (c.preferredContactMethod as typeof f.preferredContactMethod) ||
         f.preferredContactMethod,
     }));
+    if (inviteQuery.data.accountHolders?.length) {
+      setHolders(
+        inviteQuery.data.accountHolders.map((holder) => ({
+          firstName: holder.firstName ?? "",
+          lastName: holder.lastName ?? "",
+          email: holder.email ?? "",
+          phone: holder.phone ?? "",
+          relationship: (holder.relationship ??
+            "spouse") as HolderRelationship,
+          canAccessPortal: holder.canAccessPortal ?? true,
+        }))
+      );
+    }
   }, [inviteQuery.data, prefilled]);
 
   const submit = trpc.intake.submit.useMutation({
@@ -155,12 +204,24 @@ export default function IntakeWizardPage() {
 
   const agreement = inviteQuery.data?.agreement;
 
+  const holdersValid = useMemo(
+    () =>
+      holders.every((holder) => {
+        if (!holder.firstName.trim() || !holder.lastName.trim()) return false;
+        if (holder.canAccessPortal && !holder.email.trim()) return false;
+        return true;
+      }),
+    [holders]
+  );
+
   const canNext = useMemo(() => {
     if (step === 0) {
       return (
-        clientForm.firstName.trim() &&
-        clientForm.lastName.trim() &&
-        clientForm.email.trim()
+        Boolean(
+          clientForm.firstName.trim() &&
+            clientForm.lastName.trim() &&
+            clientForm.email.trim()
+        ) && holdersValid
       );
     }
     if (step === 1) {
@@ -179,6 +240,7 @@ export default function IntakeWizardPage() {
   }, [
     step,
     clientForm,
+    holdersValid,
     agreementReadFully,
     agreementAgreed,
     agreementSig,
@@ -207,6 +269,14 @@ export default function IntakeWizardPage() {
         emergencyContact: clientForm.emergencyContact || undefined,
         emergencyPhone: clientForm.emergencyPhone || undefined,
       },
+      accountHolders: holders.map((holder) => ({
+        firstName: holder.firstName.trim(),
+        lastName: holder.lastName.trim(),
+        email: holder.email.trim() || undefined,
+        phone: holder.phone.trim() || undefined,
+        relationship: holder.relationship,
+        canAccessPortal: holder.canAccessPortal,
+      })),
       mediaConsent,
       pets: pets.map((p) => ({
         name: p.name.trim(),
@@ -422,6 +492,142 @@ export default function IntakeWizardPage() {
               <option value="portal">Pet portal</option>
             </select>
           </Field>
+
+          <div className="border-t border-border pt-4">
+            <h3 className="text-sm font-semibold text-foreground">
+              Additional account holders
+            </h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Optional. Add a spouse, significant other, or other adult (18+)
+              who shares legal and financial responsibility for the pet(s).
+              They do not need to sign separately.
+            </p>
+            <div className="mt-3 space-y-3">
+              {holders.map((holder, index) => (
+                <div
+                  key={index}
+                  className="space-y-3 rounded-lg border border-border bg-muted/20 p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-medium text-foreground">
+                      Additional holder {index + 1}
+                    </h4>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        setHolders((list) =>
+                          list.filter((_, i) => i !== index)
+                        )
+                      }
+                    >
+                      <Trash2 className="mr-1 h-3.5 w-3.5" />
+                      Remove
+                    </Button>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="First name *">
+                      <Input
+                        value={holder.firstName}
+                        onChange={(e) =>
+                          updateHolder(setHolders, index, {
+                            firstName: e.target.value,
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label="Last name *">
+                      <Input
+                        value={holder.lastName}
+                        onChange={(e) =>
+                          updateHolder(setHolders, index, {
+                            lastName: e.target.value,
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label="Email">
+                      <Input
+                        type="email"
+                        value={holder.email}
+                        onChange={(e) =>
+                          updateHolder(setHolders, index, {
+                            email: e.target.value,
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label="Phone">
+                      <Input
+                        value={holder.phone}
+                        onChange={(e) =>
+                          updateHolder(setHolders, index, {
+                            phone: e.target.value,
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label="Relationship">
+                      <select
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+                        value={holder.relationship}
+                        onChange={(e) =>
+                          updateHolder(setHolders, index, {
+                            relationship: e.target
+                              .value as HolderRelationship,
+                          })
+                        }
+                      >
+                        {(
+                          Object.keys(
+                            HOLDER_RELATIONSHIP_LABELS
+                          ) as HolderRelationship[]
+                        ).map((key) => (
+                          <option key={key} value={key}>
+                            {HOLDER_RELATIONSHIP_LABELS[key]}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <div className="flex items-end">
+                      <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm text-foreground">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded border-input"
+                          checked={holder.canAccessPortal}
+                          onChange={(e) =>
+                            updateHolder(setHolders, index, {
+                              canAccessPortal: e.target.checked,
+                            })
+                          }
+                        />
+                        Can access the pet portal
+                      </label>
+                    </div>
+                  </div>
+                  {holder.canAccessPortal && !holder.email.trim() ? (
+                    <p className="text-xs text-amber-700 dark:text-amber-400">
+                      Email is required for portal access.
+                    </p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+            {holders.length < 4 ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-3"
+                onClick={() =>
+                  setHolders((list) => [...list, emptyHolder()])
+                }
+              >
+                <Plus className="mr-1 h-4 w-4" />
+                Add spouse / account holder
+              </Button>
+            ) : null}
+          </div>
         </div>
       )}
 
@@ -713,6 +919,23 @@ export default function IntakeWizardPage() {
               <span className="font-medium">Client:</span>{" "}
               {clientForm.firstName} {clientForm.lastName} · {clientForm.email}
             </p>
+            {holders.length > 0 ? (
+              <>
+                <p className="mt-2 font-medium">Additional account holders:</p>
+                <ul className="mt-1 list-disc pl-5">
+                  {holders.map((holder, index) => (
+                    <li key={`${holder.firstName}-${holder.lastName}-${index}`}>
+                      {holder.firstName} {holder.lastName}
+                      {holder.relationship
+                        ? ` · ${HOLDER_RELATIONSHIP_LABELS[holder.relationship]}`
+                        : ""}
+                      {holder.email ? ` · ${holder.email}` : ""}
+                      {holder.canAccessPortal ? " · portal access" : ""}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
             <p className="mt-2">
               <span className="font-medium">Media consent:</span>{" "}
               {mediaConsent ? "Yes" : "No"}
@@ -817,5 +1040,15 @@ function updatePet(
 ) {
   setPets((list) =>
     list.map((pet, i) => (i === index ? { ...pet, ...patch } : pet))
+  );
+}
+
+function updateHolder(
+  setHolders: React.Dispatch<React.SetStateAction<HolderForm[]>>,
+  index: number,
+  patch: Partial<HolderForm>
+) {
+  setHolders((list) =>
+    list.map((holder, i) => (i === index ? { ...holder, ...patch } : holder))
   );
 }

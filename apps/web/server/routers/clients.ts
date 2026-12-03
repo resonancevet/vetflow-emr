@@ -1,8 +1,13 @@
 import { z } from "zod";
-import { eq, and, isNull, ilike, or, sql, desc } from "drizzle-orm";
+import { eq, and, isNull, ilike, or, sql, desc, asc, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter, protectedProcedure, requireRole } from "../trpc";
-import { clients, patients, practices } from "@openpims/db";
+import {
+  clients,
+  patients,
+  practices,
+  clientAccountHolders,
+} from "@openpims/db";
 import {
   buildPortalUrl,
   generatePortalAccessToken,
@@ -51,13 +56,37 @@ export const clientsRouter = createRouter({
 
       if (input.search) {
         const idPatterns = displayIdSearchPatterns(input.search);
+        const q = `%${input.search}%`;
+        const holderMatches = await ctx.db
+          .select({ clientId: clientAccountHolders.clientId })
+          .from(clientAccountHolders)
+          .where(
+            and(
+              eq(clientAccountHolders.practiceId, ctx.practiceId),
+              isNull(clientAccountHolders.deletedAt),
+              or(
+                ilike(clientAccountHolders.firstName, q),
+                ilike(clientAccountHolders.lastName, q),
+                ilike(clientAccountHolders.email, q),
+                ilike(clientAccountHolders.phone, q)
+              )
+            )
+          )
+          .limit(50);
+        const holderClientIds = [
+          ...new Set(holderMatches.map((row) => row.clientId)),
+        ];
+
         conditions.push(
           or(
-            ilike(clients.firstName, `%${input.search}%`),
-            ilike(clients.lastName, `%${input.search}%`),
-            ilike(clients.email, `%${input.search}%`),
-            ilike(clients.phone, `%${input.search}%`),
-            ...idPatterns.map((pattern) => ilike(clients.displayId, pattern))
+            ilike(clients.firstName, q),
+            ilike(clients.lastName, q),
+            ilike(clients.email, q),
+            ilike(clients.phone, q),
+            ...idPatterns.map((pattern) => ilike(clients.displayId, pattern)),
+            ...(holderClientIds.length > 0
+              ? [inArray(clients.id, holderClientIds)]
+              : [])
           )!
         );
       }
@@ -86,6 +115,28 @@ export const clientsRouter = createRouter({
     .input(z.object({ query: z.string().min(1) }))
     .query(async ({ ctx, input }) => {
       const idPatterns = displayIdSearchPatterns(input.query);
+      const q = `%${input.query}%`;
+
+      const holderMatches = await ctx.db
+        .select({ clientId: clientAccountHolders.clientId })
+        .from(clientAccountHolders)
+        .where(
+          and(
+            eq(clientAccountHolders.practiceId, ctx.practiceId),
+            isNull(clientAccountHolders.deletedAt),
+            or(
+              ilike(clientAccountHolders.firstName, q),
+              ilike(clientAccountHolders.lastName, q),
+              ilike(clientAccountHolders.email, q)
+            )
+          )
+        )
+        .limit(10);
+
+      const holderClientIds = [
+        ...new Set(holderMatches.map((row) => row.clientId)),
+      ];
+
       return ctx.db
         .select({
           id: clients.id,
@@ -101,10 +152,13 @@ export const clientsRouter = createRouter({
             eq(clients.practiceId, ctx.practiceId),
             isNull(clients.deletedAt),
             or(
-              ilike(clients.firstName, `%${input.query}%`),
-              ilike(clients.lastName, `%${input.query}%`),
-              ilike(clients.email, `%${input.query}%`),
-              ...idPatterns.map((pattern) => ilike(clients.displayId, pattern))
+              ilike(clients.firstName, q),
+              ilike(clients.lastName, q),
+              ilike(clients.email, q),
+              ...idPatterns.map((pattern) => ilike(clients.displayId, pattern)),
+              ...(holderClientIds.length > 0
+                ? [inArray(clients.id, holderClientIds)]
+                : [])
             )
           )
         )
@@ -128,20 +182,37 @@ export const clientsRouter = createRouter({
 
       if (!client) throw new Error("Client not found");
 
-      const clientPatients = await ctx.db
-        .select()
-        .from(patients)
-        .where(
-          and(
-            eq(patients.clientId, input.id),
-            eq(patients.practiceId, ctx.practiceId),
-            isNull(patients.deletedAt)
+      const [clientPatients, accountHolders] = await Promise.all([
+        ctx.db
+          .select()
+          .from(patients)
+          .where(
+            and(
+              eq(patients.clientId, input.id),
+              eq(patients.practiceId, ctx.practiceId),
+              isNull(patients.deletedAt)
+            )
+          ),
+        ctx.db
+          .select()
+          .from(clientAccountHolders)
+          .where(
+            and(
+              eq(clientAccountHolders.clientId, input.id),
+              eq(clientAccountHolders.practiceId, ctx.practiceId),
+              isNull(clientAccountHolders.deletedAt)
+            )
           )
-        );
+          .orderBy(
+            asc(clientAccountHolders.lastName),
+            asc(clientAccountHolders.firstName)
+          ),
+      ]);
 
       return {
         ...client,
         patients: clientPatients,
+        accountHolders,
         portalUrl: client.accessToken
           ? buildPortalUrl(client.accessToken)
           : null,

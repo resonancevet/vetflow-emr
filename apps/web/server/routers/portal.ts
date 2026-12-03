@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { eq, and, isNull, desc, sql, isNotNull } from "drizzle-orm";
+import { eq, and, isNull, desc, sql, isNotNull, asc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter, publicProcedure } from "../trpc";
 import {
   clients,
+  clientAccountHolders,
   patients,
   patientWeights,
   patientAllergies,
@@ -61,26 +62,46 @@ export const portalRouter = createRouter({
         .where(eq(practices.id, client.practiceId))
         .limit(1);
 
-      const clientPatients = await ctx.db
-        .select({
-          id: patients.id,
-          name: patients.name,
-          species: patients.species,
-          breed: patients.breed,
-          dob: patients.dob,
-          color: patients.color,
-          sex: patients.sex,
-          photoUrl: patients.photoUrl,
-          status: patients.status,
-        })
-        .from(patients)
-        .where(
-          and(
-            eq(patients.clientId, client.id),
-            isNull(patients.deletedAt),
-            eq(patients.status, "active")
+      const [clientPatients, additionalHolders] = await Promise.all([
+        ctx.db
+          .select({
+            id: patients.id,
+            name: patients.name,
+            species: patients.species,
+            breed: patients.breed,
+            dob: patients.dob,
+            color: patients.color,
+            sex: patients.sex,
+            photoUrl: patients.photoUrl,
+            status: patients.status,
+          })
+          .from(patients)
+          .where(
+            and(
+              eq(patients.clientId, client.id),
+              isNull(patients.deletedAt),
+              eq(patients.status, "active")
+            )
+          ),
+        ctx.db
+          .select({
+            id: clientAccountHolders.id,
+            firstName: clientAccountHolders.firstName,
+            lastName: clientAccountHolders.lastName,
+            relationship: clientAccountHolders.relationship,
+          })
+          .from(clientAccountHolders)
+          .where(
+            and(
+              eq(clientAccountHolders.clientId, client.id),
+              isNull(clientAccountHolders.deletedAt)
+            )
           )
-        );
+          .orderBy(
+            asc(clientAccountHolders.lastName),
+            asc(clientAccountHolders.firstName)
+          ),
+      ]);
 
       return {
         id: client.id,
@@ -90,6 +111,22 @@ export const portalRouter = createRouter({
         phone: client.phone,
         practiceName: practice?.name ?? "Pet Portal",
         patients: clientPatients,
+        accountHolders: [
+          {
+            id: client.id,
+            firstName: client.firstName,
+            lastName: client.lastName,
+            relationship: "primary" as const,
+            isPrimary: true,
+          },
+          ...additionalHolders.map((holder) => ({
+            id: holder.id,
+            firstName: holder.firstName,
+            lastName: holder.lastName,
+            relationship: holder.relationship,
+            isPrimary: false as const,
+          })),
+        ],
       };
     }),
 
@@ -324,7 +361,7 @@ export const portalRouter = createRouter({
         return generic;
       }
 
-      const matches = await ctx.db
+      const primaryMatches = await ctx.db
         .select({
           id: clients.id,
           practiceId: clients.practiceId,
@@ -333,6 +370,8 @@ export const portalRouter = createRouter({
           email: clients.email,
           accessToken: clients.accessToken,
           updatedAt: clients.updatedAt,
+          matchKind: sql<"primary">`'primary'`.as("match_kind"),
+          holderId: sql<string | null>`null`.as("holder_id"),
         })
         .from(clients)
         .where(
@@ -345,8 +384,44 @@ export const portalRouter = createRouter({
         .orderBy(desc(clients.updatedAt))
         .limit(5);
 
-      const client = matches[0];
-      if (!client?.accessToken || !client.email) {
+      const holderMatches = await ctx.db
+        .select({
+          id: clients.id,
+          practiceId: clients.practiceId,
+          firstName: clientAccountHolders.firstName,
+          lastName: clientAccountHolders.lastName,
+          email: clientAccountHolders.email,
+          accessToken: clients.accessToken,
+          updatedAt: clientAccountHolders.updatedAt,
+          matchKind: sql<"holder">`'holder'`.as("match_kind"),
+          holderId: clientAccountHolders.id,
+        })
+        .from(clientAccountHolders)
+        .innerJoin(
+          clients,
+          and(
+            eq(clients.id, clientAccountHolders.clientId),
+            isNull(clients.deletedAt),
+            isNotNull(clients.accessToken)
+          )
+        )
+        .where(
+          and(
+            sql`lower(${clientAccountHolders.email}) = ${email}`,
+            isNull(clientAccountHolders.deletedAt),
+            eq(clientAccountHolders.canAccessPortal, true)
+          )
+        )
+        .orderBy(desc(clientAccountHolders.updatedAt))
+        .limit(5);
+
+      const matches = [...primaryMatches, ...holderMatches].sort(
+        (a, b) =>
+          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+      );
+
+      const match = matches[0];
+      if (!match?.accessToken || !match.email) {
         await writeAudit({
           action: "portal.magic_link.requested",
           entityType: "client",
@@ -361,8 +436,8 @@ export const portalRouter = createRouter({
       const expiresAt = new Date(Date.now() + PORTAL_MAGIC_LINK_TTL_MS);
 
       await ctx.db.insert(portalLoginTokens).values({
-        practiceId: client.practiceId,
-        clientId: client.id,
+        practiceId: match.practiceId,
+        clientId: match.id,
         tokenHash,
         expiresAt,
       });
@@ -376,15 +451,15 @@ export const portalRouter = createRouter({
           settings: practices.settings,
         })
         .from(practices)
-        .where(eq(practices.id, client.practiceId))
+        .where(eq(practices.id, match.practiceId))
         .limit(1);
 
       const templates = getEmailTemplatesFromSettings(practice?.settings);
       const magicLinkUrl = buildPortalMagicLinkUrl(rawToken);
       const result = await sendPortalMagicLinkEmail(
         {
-          to: client.email,
-          clientName: `${client.firstName} ${client.lastName}`.trim(),
+          to: match.email,
+          clientName: `${match.firstName} ${match.lastName}`.trim(),
           practiceName: practice?.name ?? "Your veterinary clinic",
           practiceEmail: practice?.email ?? undefined,
           practicePhone: practice?.phone ?? undefined,
@@ -397,20 +472,23 @@ export const portalRouter = createRouter({
 
       if (!result.success) {
         console.error("[Portal] Magic-link email failed", {
-          clientId: client.id,
+          clientId: match.id,
+          holderId: match.holderId,
           email,
           error: result.error,
         });
       }
 
       await writeAudit({
-        practiceId: client.practiceId,
+        practiceId: match.practiceId,
         action: "portal.magic_link.requested",
         entityType: "client",
-        entityId: client.id,
+        entityId: match.id,
         changes: {
           email,
           matched: true,
+          matchKind: match.matchKind,
+          holderId: match.holderId,
           emailed: result.success,
           emailError: result.error ?? null,
           ambiguous: matches.length > 1,
