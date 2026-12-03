@@ -118,6 +118,31 @@ function PortalHomePageContent() {
         </p>
       </div>
 
+      {data.accountHolders.length > 1 ? (
+        <section className="mb-10">
+          <h2 className="text-lg font-semibold text-foreground mb-4">
+            Account holders
+          </h2>
+          <ul className="space-y-2">
+            {data.accountHolders.map((holder) => (
+              <li
+                key={holder.id}
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-border px-4 py-3"
+              >
+                <span className="font-medium text-foreground">
+                  {holder.firstName} {holder.lastName}
+                </span>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground capitalize">
+                  {holder.isPrimary
+                    ? "Primary"
+                    : String(holder.relationship).replaceAll("_", " ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {/* Pet Cards */}
       <section className="mb-10">
         <h2 className="text-lg font-semibold text-foreground mb-4">Your Pets</h2>

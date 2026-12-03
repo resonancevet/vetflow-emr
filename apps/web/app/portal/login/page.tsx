@@ -45,7 +45,8 @@ function PortalLoginForm() {
         Pet portal sign-in
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Enter the email on file with your veterinary clinic. We&apos;ll send a
+        Enter an email on file for this account (primary contact or an
+        additional account holder with portal access). We&apos;ll send a
         one-time link to open your pets&apos; portal.
       </p>
 
