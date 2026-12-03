@@ -9,6 +9,7 @@ import {
 } from "../trpc";
 import {
   clients,
+  clientAccountHolders,
   patients,
   patientAllergies,
   patientAlerts,
@@ -99,6 +100,35 @@ const clientRegistrationSchema = z.object({
   preferredContactMethod: contactMethodSchema.optional(),
 });
 
+const accountHolderRelationshipSchema = z.enum([
+  "spouse",
+  "significant_other",
+  "parent",
+  "guardian",
+  "family_member",
+  "other",
+]);
+
+/** Optional additional adults on the account collected during intake. */
+const accountHolderSchema = z
+  .object({
+    firstName: z.string().min(1).max(128),
+    lastName: z.string().min(1).max(128),
+    email: z.string().email().max(255).optional(),
+    phone: z.string().max(32).optional(),
+    relationship: accountHolderRelationshipSchema.default("spouse"),
+    canAccessPortal: z.boolean().default(false),
+  })
+  .superRefine((holder, ctx) => {
+    if (holder.canAccessPortal && !holder.email?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Email is required when portal access is enabled",
+        path: ["email"],
+      });
+    }
+  });
+
 function splitAllergyLines(text: string | undefined): string[] {
   if (!text?.trim()) return [];
   return text
@@ -179,17 +209,36 @@ export const intakeRouter = createRouter({
         });
       }
 
-      const [practice] = await ctx.db
-        .select({ name: practices.name })
-        .from(practices)
-        .where(eq(practices.id, invite.practiceId))
-        .limit(1);
+      const [practice, existingHolders] = await Promise.all([
+        ctx.db
+          .select({ name: practices.name })
+          .from(practices)
+          .where(eq(practices.id, invite.practiceId))
+          .limit(1),
+        ctx.db
+          .select({
+            firstName: clientAccountHolders.firstName,
+            lastName: clientAccountHolders.lastName,
+            email: clientAccountHolders.email,
+            phone: clientAccountHolders.phone,
+            relationship: clientAccountHolders.relationship,
+            canAccessPortal: clientAccountHolders.canAccessPortal,
+          })
+          .from(clientAccountHolders)
+          .where(
+            and(
+              eq(clientAccountHolders.clientId, client.id),
+              isNull(clientAccountHolders.deletedAt)
+            )
+          ),
+      ]);
 
       return {
         email: invite.email,
         expiresAt: invite.expiresAt,
-        practiceName: practice?.name ?? "Your veterinary clinic",
+        practiceName: practice[0]?.name ?? "Your veterinary clinic",
         client,
+        accountHolders: existingHolders,
         agreement: {
           version: INTAKE_AGREEMENT_VERSION,
           title: INTAKE_AGREEMENT_TITLE,
@@ -397,6 +446,7 @@ export const intakeRouter = createRouter({
       z.object({
         token: z.string().min(16).max(128),
         client: clientRegistrationSchema,
+        accountHolders: z.array(accountHolderSchema).max(4).default([]),
         mediaConsent: z.boolean(),
         pets: z.array(petSchema).min(1).max(12),
         signatures: z.array(signatureSchema).min(2).max(6),
@@ -499,6 +549,32 @@ export const intakeRouter = createRouter({
         })
         .where(eq(clients.id, existingClient.id));
 
+      // Replace additional holders with the intake list so staff view matches
+      // what the client submitted (intake is a one-shot registration).
+      await ctx.db
+        .update(clientAccountHolders)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(clientAccountHolders.clientId, existingClient.id),
+            eq(clientAccountHolders.practiceId, invite.practiceId),
+            isNull(clientAccountHolders.deletedAt)
+          )
+        );
+
+      for (const holder of input.accountHolders) {
+        await ctx.db.insert(clientAccountHolders).values({
+          practiceId: invite.practiceId,
+          clientId: existingClient.id,
+          firstName: holder.firstName.trim(),
+          lastName: holder.lastName.trim(),
+          email: holder.email?.trim().toLowerCase() || null,
+          phone: holder.phone?.trim() || null,
+          relationship: holder.relationship,
+          canAccessPortal: holder.canAccessPortal,
+        });
+      }
+
       const createdPatientIds: string[] = [];
 
       for (const pet of input.pets) {
@@ -569,6 +645,7 @@ export const intakeRouter = createRouter({
           mediaConsent: input.mediaConsent,
           payload: {
             client: input.client,
+            accountHolders: input.accountHolders,
             pets: input.pets,
             mediaConsent: input.mediaConsent,
           },
