@@ -35,6 +35,9 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!login|register|legal|api/auth|_next|favicon.ico|favicon.svg|logo.svg|manifest.webmanifest|sw.js|api/trpc|portal|api-docs|api/portal|api/webhooks|api/cron|api/integrations).*)",
+    // Keep /api/upload and /api/files out of middleware so they return JSON
+    // 401s from their own session checks instead of an HTML /login redirect
+    // (which the upload client would surface as a generic "Upload failed").
+    "/((?!login|register|legal|api/auth|api/upload|api/files|_next|favicon.ico|favicon.svg|logo.svg|manifest.webmanifest|sw.js|api/trpc|portal|api-docs|api/portal|api/webhooks|api/cron|api/integrations).*)",
   ],
 };
