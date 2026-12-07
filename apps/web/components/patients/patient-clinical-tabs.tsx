@@ -26,7 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { generatePrescriptionLabelPdf } from "@/lib/pdf";
-import { uploadFileToApi } from "@/lib/upload";
+import { normalizeImageForUpload, uploadFileToApi } from "@/lib/upload";
 import { formatVisitDate } from "@/lib/practice-datetime";
 
 /**
@@ -350,13 +350,16 @@ function SoapAttachments({
     setUploading(true);
     try {
       await Promise.all(
-        selected.map((file) =>
-          uploadFileToApi(file, {
+        selected.map(async (file) => {
+          const toUpload = file.type.startsWith("image/")
+            ? await normalizeImageForUpload(file)
+            : file;
+          return uploadFileToApi(toUpload, {
             category: "soap-attachments",
             entityType,
             entityId,
-          })
-        )
+          });
+        })
       );
       toast.success(
         selected.length === 1 ? "Attachment added" : "Attachments added"
@@ -657,13 +660,16 @@ function SoapAddenda({
 
       if (pendingAttachments.length > 0) {
         await Promise.all(
-          pendingAttachments.map((file) =>
-            uploadFileToApi(file, {
+          pendingAttachments.map(async (file) => {
+            const toUpload = file.type.startsWith("image/")
+              ? await normalizeImageForUpload(file)
+              : file;
+            return uploadFileToApi(toUpload, {
               category: "soap-attachments",
               entityType: "soap_note_addendum",
               entityId: addendum.id,
-            })
-          )
+            });
+          })
         );
         utils.records.listFilesForEntity.invalidate({
           entityType: "soap_note_addendum",
