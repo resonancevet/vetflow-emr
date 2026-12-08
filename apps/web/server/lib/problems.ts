@@ -47,20 +47,19 @@ function normalizeDescription(text: string): string {
   return text.trim().replace(/\s+/g, " ").replace(/\.+$/, "").toLowerCase();
 }
 
-export async function addProblemsFromDiagnosis(
-  db: Database,
-  input: {
-    practiceId: string;
-    patientId: string;
-    assessment?: string | null;
-    onsetDate?: string | null;
-  }
-) {
-  const descriptions = parseDiagnosisProblems(input.assessment ?? "");
-  if (descriptions.length === 0) return;
+type ExistingProblem = {
+  id: string;
+  description: string;
+  status: string | null;
+};
 
-  const existing = await db
+async function loadExistingProblems(
+  db: Database,
+  input: { practiceId: string; patientId: string }
+): Promise<ExistingProblem[]> {
+  return db
     .select({
+      id: problemList.id,
       description: problemList.description,
       status: problemList.status,
     })
@@ -72,7 +71,83 @@ export async function addProblemsFromDiagnosis(
         isNull(problemList.deletedAt)
       )
     );
+}
 
+/**
+ * Create active problem-list rows from SOAP Assessment lines.
+ *
+ * When `previousAssessment` is provided (SOAP update), only lines that are
+ * new relative to that prior text are considered. A one-line rename
+ * (exactly one removed + one added) updates the matching active problem in
+ * place instead of inserting a duplicate.
+ */
+export async function addProblemsFromDiagnosis(
+  db: Database,
+  input: {
+    practiceId: string;
+    patientId: string;
+    assessment?: string | null;
+    /** Prior assessment text when updating an existing SOAP note. */
+    previousAssessment?: string | null;
+    onsetDate?: string | null;
+  }
+) {
+  const descriptions = parseDiagnosisProblems(input.assessment ?? "");
+  if (descriptions.length === 0) return;
+
+  const isUpdate = input.previousAssessment !== undefined;
+  const previousDescriptions = isUpdate
+    ? parseDiagnosisProblems(input.previousAssessment ?? "")
+    : null;
+  const previousKeys = previousDescriptions
+    ? new Set(previousDescriptions.map((d) => normalizeDescription(d)))
+    : null;
+  const currentKeys = new Set(descriptions.map((d) => normalizeDescription(d)));
+
+  const addedDescriptions =
+    previousKeys == null
+      ? descriptions
+      : descriptions.filter((d) => !previousKeys.has(normalizeDescription(d)));
+
+  const removedDescriptions =
+    previousDescriptions == null
+      ? []
+      : previousDescriptions.filter(
+          (d) => !currentKeys.has(normalizeDescription(d))
+        );
+
+  // Single-line diagnosis rewrite: update the existing active row in place.
+  if (
+    isUpdate &&
+    removedDescriptions.length === 1 &&
+    addedDescriptions.length === 1
+  ) {
+    const oldKey = normalizeDescription(removedDescriptions[0]!);
+    const newDescription = addedDescriptions[0]!;
+    const existing = await loadExistingProblems(db, input);
+    const match = existing.find(
+      (problem) =>
+        problem.status !== "resolved" &&
+        normalizeDescription(problem.description) === oldKey
+    );
+    if (match) {
+      await db
+        .update(problemList)
+        .set({ description: newDescription })
+        .where(
+          and(
+            eq(problemList.id, match.id),
+            eq(problemList.practiceId, input.practiceId),
+            isNull(problemList.deletedAt)
+          )
+        );
+      return;
+    }
+  }
+
+  if (addedDescriptions.length === 0) return;
+
+  const existing = await loadExistingProblems(db, input);
   const activeKeys = new Set(
     existing
       .filter((problem) => problem.status !== "resolved")
@@ -89,7 +164,7 @@ export async function addProblemsFromDiagnosis(
   }> = [];
   const seen = new Set<string>();
 
-  for (const description of descriptions) {
+  for (const description of addedDescriptions) {
     const key = normalizeDescription(description);
     if (!key || seen.has(key) || activeKeys.has(key)) continue;
     seen.add(key);

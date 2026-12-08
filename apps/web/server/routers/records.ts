@@ -409,6 +409,7 @@ export const recordsRouter = createRouter({
         .select({
           updatedAt: soapNotes.updatedAt,
           finalizedAt: soapNotes.finalizedAt,
+          assessment: soapNotes.assessment,
         })
         .from(soapNotes)
         .where(
@@ -472,6 +473,9 @@ export const recordsRouter = createRouter({
           practiceId: ctx.practiceId,
           patientId: note.patientId,
           assessment: note.assessment,
+          // Diff against the prior Assessment so edits do not re-insert
+          // unchanged lines or duplicate rewritten diagnoses.
+          previousAssessment: existing.assessment,
           onsetDate: diagnosisDate(note.visitDate ?? note.createdAt),
         });
       }
