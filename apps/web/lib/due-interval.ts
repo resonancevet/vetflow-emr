@@ -30,11 +30,31 @@ function parseDateOnly(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/** Local calendar Y-M-D for `<input type="date">` (not UTC). */
 export function toDateInput(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+/**
+ * Parse a date-only string (YYYY-MM-DD) as a local calendar day at noon.
+ * Avoids `new Date("YYYY-MM-DD")` UTC-midnight day shifts.
+ */
+export function parseDateInputToLocalDate(value: string): Date | null {
+  const date = parseDateOnly(value);
+  if (!date) return null;
+  date.setHours(12, 0, 0, 0);
+  return date;
+}
+
+/** Format YYYY-MM-DD as zero-padded US MM/DD/YYYY. */
+export function formatUsDate(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+  if (!match) return null;
+  return `${match[2]}/${match[3]}/${match[1]}`;
 }
 
 export function addDueInterval(

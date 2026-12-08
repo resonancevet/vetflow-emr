@@ -121,6 +121,7 @@ const kitItemSelect = {
   productPlanName: products.planName,
   productSku: products.sku,
   productLotNumber: products.lotNumber,
+  productExpirationDate: products.expirationDate,
   stockQuantity: products.stockQuantity,
   units: products.units,
   category: products.category,

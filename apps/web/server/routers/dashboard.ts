@@ -20,6 +20,7 @@ import {
   clients,
   patients,
   practices,
+  products,
   soapNotes,
   invoices,
   visitChecklists,
@@ -653,6 +654,7 @@ export const dashboardRouter = createRouter({
         | "follow_up"
         | "phone"
         | "reminder"
+        | "inventory"
         | "other";
       title: string;
       subtitle: string;
@@ -1170,6 +1172,80 @@ export const dashboardRouter = createRouter({
         href,
         sortAt: row.dueAt,
         reminderId: row.id,
+      });
+    }
+
+    // Products within ~2 months of expiration (or already expired) with stock on hand.
+    const twoMonthsAhead = new Date(todayStart);
+    twoMonthsAhead.setMonth(twoMonthsAhead.getMonth() + 2);
+    const twoMonthsAheadStr = (() => {
+      const y = twoMonthsAhead.getFullYear();
+      const m = String(twoMonthsAhead.getMonth() + 1).padStart(2, "0");
+      const d = String(twoMonthsAhead.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    })();
+
+    const expiringProducts = await ctx.db
+      .select({
+        id: products.id,
+        name: products.name,
+        sku: products.sku,
+        lotNumber: products.lotNumber,
+        expirationDate: products.expirationDate,
+        stockQuantity: products.stockQuantity,
+      })
+      .from(products)
+      .where(
+        and(
+          eq(products.practiceId, ctx.practiceId),
+          isNull(products.deletedAt),
+          sql`${products.expirationDate} is not null`,
+          lte(products.expirationDate, twoMonthsAheadStr),
+          sql`${products.stockQuantity} > 0`
+        )
+      )
+      .orderBy(products.expirationDate)
+      .limit(40);
+
+    for (const product of expiringProducts) {
+      const exp = product.expirationDate!;
+      const expired = exp < todayStr;
+      const expLabel = (() => {
+        const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(exp);
+        if (!match) return exp;
+        return new Date(
+          Number(match[1]),
+          Number(match[2]) - 1,
+          Number(match[3])
+        ).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        });
+      })();
+      const lot = product.lotNumber ? `Lot ${product.lotNumber}` : null;
+      tasks.push({
+        id: `inventory-exp-${product.id}`,
+        category: "inventory",
+        title: expired
+          ? `Expired inventory — ${product.name}`
+          : `Expiring soon — ${product.name}`,
+        subtitle: [
+          lot,
+          expired ? `Expired ${expLabel}` : `Expires ${expLabel}`,
+          `${product.stockQuantity} on hand`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        href: `/inventory?highlight=${product.id}`,
+        sortAt: new Date(
+          Number(exp.slice(0, 4)),
+          Number(exp.slice(5, 7)) - 1,
+          Number(exp.slice(8, 10)),
+          12,
+          0,
+          0
+        ),
       });
     }
 
