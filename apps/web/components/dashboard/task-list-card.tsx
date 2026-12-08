@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Bell,
   Check,
   ClipboardList,
@@ -53,6 +54,12 @@ const categoryMeta: Record<
     icon: Bell,
     className: "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300",
   },
+  inventory: {
+    label: "Inventory",
+    icon: AlertTriangle,
+    className:
+      "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
+  },
   other: {
     label: "Task",
     icon: ClipboardList,
@@ -82,8 +89,8 @@ export function TaskListCard() {
         <div>
           <h2 className="font-heading text-lg font-semibold">Task List</h2>
           <p className="text-xs text-muted-foreground">
-            Invoices, SOAPs, mailings, follow-ups, reminders, and calls that
-            still need attention
+            Invoices, SOAPs, mailings, follow-ups, reminders, calls, and
+            inventory nearing expiration
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">

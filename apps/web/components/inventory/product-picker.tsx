@@ -17,6 +17,7 @@ export type CatalogProduct = {
   units: string | null;
   category: string | null;
   lotNumber: string | null;
+  expirationDate?: string | null;
 };
 
 export function ProductPicker({
@@ -79,6 +80,7 @@ export function ProductPicker({
                   units: p.units,
                   category: p.category,
                   lotNumber: p.lotNumber,
+                  expirationDate: p.expirationDate,
                 });
                 setQuery("");
                 setOpen(false);

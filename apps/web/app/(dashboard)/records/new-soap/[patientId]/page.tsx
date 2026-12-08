@@ -18,6 +18,7 @@ import {
 } from "@/components/patients/patient-clinical-add";
 import { toKgString, useWeightUnit } from "@/lib/weight-units";
 import { toVisitDateInput } from "@/lib/practice-datetime";
+import { formatUsDate } from "@/lib/due-interval";
 import {
   BCS_OPTIONS,
   FAS_OPTIONS,
@@ -694,17 +695,22 @@ export default function NewSoapNotePage() {
                   invalidatePatientClinical();
                   if (includeInPlan) {
                     for (const entry of entries) {
-                      const due = entry.nextDueDate
-                        ? `; next due ${entry.nextDueDate}`
-                        : "";
+                      const given = formatUsDate(entry.administeredAt);
+                      const due = formatUsDate(entry.nextDueDate);
+                      const givenPart = given ? ` given ${given}` : "";
+                      const duePart = due ? `; next due ${due}` : "";
                       const lot = entry.lotNumber
                         ? ` (lot ${entry.lotNumber})`
+                        : "";
+                      const lotExp = formatUsDate(entry.lotExpiration);
+                      const lotExpPart = lotExp
+                        ? `; lot exp ${lotExp}`
                         : "";
                       const tag = entry.tagNumber
                         ? `; tag ${entry.tagNumber}`
                         : "";
                       appendPlanLine(
-                        `Vaccine: ${entry.vaccineName}${lot}${tag}${due}`,
+                        `Vaccine: ${entry.vaccineName}${givenPart}${lot}${lotExpPart}${tag}${duePart}`,
                       );
                     }
                   }

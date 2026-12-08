@@ -29,7 +29,11 @@ import {
 } from "../lib/optimistic-update";
 import { writeAudit } from "../lib/audit";
 import { soapFormDraftSchema } from "@/lib/soap-form";
-import { addDueInterval, toDateInput } from "@/lib/due-interval";
+import {
+  addDueInterval,
+  parseDateInputToLocalDate,
+  toDateInput,
+} from "@/lib/due-interval";
 import { createRouter, protectedProcedure, requireRole } from "../trpc";
 import { vaccineProtocolKeys } from "@/lib/vaccination-due";
 import { generateRabiesCertificatePdf } from "@/lib/rabies-pdf";
@@ -1019,7 +1023,13 @@ export const recordsRouter = createRouter({
           lotExpiration: lotExpiration || null,
           administrationSite: administrationSite?.trim() || null,
           kitId: kitId ?? null,
-          ...(administeredAt ? { administeredAt: new Date(administeredAt) } : {}),
+          ...(administeredAt
+            ? {
+                administeredAt:
+                  parseDateInputToLocalDate(administeredAt) ??
+                  new Date(administeredAt),
+              }
+            : {}),
           administeredBy: ctx.user.id,
           practiceId: ctx.practiceId,
         })
@@ -1166,7 +1176,13 @@ export const recordsRouter = createRouter({
           administrationSite: fields.administrationSite?.trim() || null,
           nextDueDate: fields.nextDueDate || null,
           notes: fields.notes || null,
-          ...(administeredAt ? { administeredAt: new Date(administeredAt) } : {}),
+          ...(administeredAt
+            ? {
+                administeredAt:
+                  parseDateInputToLocalDate(administeredAt) ??
+                  new Date(administeredAt),
+              }
+            : {}),
         })
         .where(
           and(

@@ -16,7 +16,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { toKgString, useWeightUnit, type WeightUnit } from "@/lib/weight-units";
-import { addDueInterval, formatDueInterval } from "@/lib/due-interval";
+import {
+  addDueInterval,
+  formatDueInterval,
+  toDateInput,
+} from "@/lib/due-interval";
 import { planDisplayName } from "@/lib/plan-name";
 import { generateRabiesSwornStatementPdf } from "@/lib/rabies-pdf";
 import {
@@ -24,6 +28,27 @@ import {
   StockUseFields,
   type CatalogProduct,
 } from "@/components/inventory/product-picker";
+
+type DueDuration = "1year" | "3year" | "other";
+
+function dueDateFromDuration(
+  administered: string,
+  duration: DueDuration
+): string | null {
+  if (duration === "1year") return addDueInterval(administered, 1, "years");
+  if (duration === "3year") return addDueInterval(administered, 3, "years");
+  return null;
+}
+
+function durationMatchingDue(
+  administered: string,
+  due: string | null | undefined
+): DueDuration {
+  if (!due) return "1year";
+  if (addDueInterval(administered, 1, "years") === due) return "1year";
+  if (addDueInterval(administered, 3, "years") === due) return "3year";
+  return "other";
+}
 
 type FormKind =
   | "weight"
@@ -509,16 +534,23 @@ export function VaccinationForm({
   const [lotExpiration, setLotExpiration] = useState("");
   const [administrationSite, setAdministrationSite] = useState("");
   const [manufacturer, setManufacturer] = useState("");
-  const [administeredAt, setAdministeredAt] = useState(
-    new Date().toISOString().slice(0, 10)
+  const [administeredAt, setAdministeredAt] = useState(() =>
+    toDateInput(new Date())
   );
   const swornReadyQuery =
     trpc.visitChecklists.swornStatementReadyForPatient.useQuery(
       { patientId: patientId! },
       { enabled: !!patientId }
     );
-  const [nextDueDate, setNextDueDate] = useState("");
+  const [nextDueDate, setNextDueDate] = useState(() => {
+    const today = toDateInput(new Date());
+    return addDueInterval(today, 1, "years") ?? "";
+  });
+  const [dueDuration, setDueDuration] = useState<DueDuration>("1year");
   const [protocolDues, setProtocolDues] = useState<Record<string, string>>({});
+  const [protocolDurations, setProtocolDurations] = useState<
+    Record<string, DueDuration>
+  >({});
   const [notes, setNotes] = useState("");
   const [product, setProduct] = useState<CatalogProduct | null>(null);
   const [quantity, setQuantity] = useState(1);
@@ -582,56 +614,100 @@ export function VaccinationForm({
     return null;
   }
 
+  // Recalc next-due from duration when Date given changes (1yr / 3yr).
   useEffect(() => {
-    if (!selectedKit) return;
-    const keys = resolveVaccineProtocols({
-      vaccineName,
-      reminderProtocols: Array.isArray(selectedKit.reminderProtocols)
-        ? selectedKit.reminderProtocols
-        : [],
-    });
-    if (keys.length === 0) return;
-
-    const dues: Record<string, string> = {};
-    let shared: string | null = null;
-    for (const key of keys) {
-      const due = dueDateForProtocol(key, administeredAt);
-      if (due) {
-        dues[key] = due;
-        shared = shared ?? due;
+    if (!administeredAt) return;
+    if (isCombo) {
+      setProtocolDues((prev) => {
+        const next = { ...prev };
+        for (const key of protocols) {
+          const duration = protocolDurations[key] ?? "1year";
+          if (duration === "other") continue;
+          const due = dueDateFromDuration(administeredAt, duration);
+          if (due) next[key] = due;
+        }
+        return next;
+      });
+      return;
+    }
+    if (dueDuration === "other") return;
+    const due = dueDateFromDuration(administeredAt, dueDuration);
+    if (due) {
+      setNextDueDate(due);
+      if (protocols[0]) {
+        setProtocolDues((prev) => ({ ...prev, [protocols[0]!]: due }));
       }
     }
-    if (Object.keys(dues).length > 0) {
-      setProtocolDues((prev) => ({ ...prev, ...dues }));
-      if (shared) setNextDueDate(shared);
-    }
-  }, [
-    administeredAt,
-    selectedKit?.id,
-    selectedKit?.dueIntervalValue,
-    selectedKit?.dueIntervalUnit,
-    selectedKit?.reminderProtocols,
-    selectedKit?.reminderDueIntervals,
-    vaccineName,
-  ]);
+  }, [administeredAt]);
 
   useEffect(() => {
     const keys = resolveVaccineProtocols({
       vaccineName,
       reminderProtocols: kitProtocols,
     });
-    setProtocolDues((prev) => {
-      const next: Record<string, string> = {};
+    setProtocolDurations((prev) => {
+      const next: Record<string, DueDuration> = {};
       for (const key of keys) {
-        next[key] =
-          prev[key] ||
-          dueDateForProtocol(key, administeredAt) ||
-          nextDueDate ||
-          "";
+        if (prev[key]) {
+          next[key] = prev[key]!;
+          continue;
+        }
+        const kitDue = dueDateForProtocol(key, administeredAt);
+        next[key] = kitDue
+          ? durationMatchingDue(administeredAt, kitDue)
+          : dueDuration;
       }
       return next;
     });
-  }, [vaccineName, nextDueDate, kitId, selectedKit?.isCombo, kitProtocols.join("|")]);
+    setProtocolDues((prev) => {
+      const next: Record<string, string> = {};
+      for (const key of keys) {
+        const duration = protocolDurations[key] ?? dueDuration;
+        if (duration !== "other") {
+          next[key] =
+            dueDateFromDuration(administeredAt, duration) ||
+            prev[key] ||
+            "";
+        } else {
+          next[key] =
+            prev[key] ||
+            dueDateForProtocol(key, administeredAt) ||
+            nextDueDate ||
+            "";
+        }
+      }
+      return next;
+    });
+  }, [vaccineName, kitId, selectedKit?.isCombo, kitProtocols.join("|")]);
+
+  function applyDueDuration(duration: DueDuration) {
+    setDueDuration(duration);
+    if (duration === "other") return;
+    const due = dueDateFromDuration(administeredAt, duration);
+    if (due) {
+      setNextDueDate(due);
+      if (protocols[0]) {
+        setProtocolDues((prev) => ({ ...prev, [protocols[0]!]: due }));
+        setProtocolDurations((prev) => ({
+          ...prev,
+          [protocols[0]!]: duration,
+        }));
+      }
+    }
+  }
+
+  function applyProtocolDuration(key: string, duration: DueDuration) {
+    setProtocolDurations((prev) => ({ ...prev, [key]: duration }));
+    if (duration === "other") return;
+    const due = dueDateFromDuration(administeredAt, duration);
+    if (due) {
+      setProtocolDues((prev) => ({ ...prev, [key]: due }));
+      if (protocols.length === 1 || protocols[0] === key) {
+        setDueDuration(duration);
+        setNextDueDate(due);
+      }
+    }
+  }
 
   function applyKit(id: string) {
     setKitId(id);
@@ -642,6 +718,11 @@ export function VaccinationForm({
     }
     const namingItem =
       kit.items.find((item) => item.itemType === "service") ?? kit.items[0];
+    const productItem = kit.items.find(
+      (item) =>
+        item.itemType !== "service" &&
+        (item.productLotNumber || item.productExpirationDate)
+    );
     let nextName = "";
     if (namingItem) {
       nextName = planDisplayName(
@@ -654,16 +735,25 @@ export function VaccinationForm({
             )
       );
       setVaccineName(nextName);
-      if (
-        namingItem.itemType !== "service" &&
-        namingItem.productLotNumber
-      ) {
-        setLotNumber(namingItem.productLotNumber);
-      }
     } else if (kit.planName) {
       nextName = kit.planName;
       setVaccineName(nextName);
     }
+    if (productItem?.productLotNumber) {
+      setLotNumber(productItem.productLotNumber);
+    } else if (
+      namingItem &&
+      namingItem.itemType !== "service" &&
+      namingItem.productLotNumber
+    ) {
+      setLotNumber(namingItem.productLotNumber);
+    }
+    const exp =
+      productItem?.productExpirationDate ||
+      (namingItem && namingItem.itemType !== "service"
+        ? namingItem.productExpirationDate
+        : null);
+    if (exp) setLotExpiration(exp);
     setProduct(null);
 
     const intervals =
@@ -682,7 +772,9 @@ export function VaccinationForm({
         : [],
     });
     const dues: Record<string, string> = {};
+    const durations: Record<string, DueDuration> = {};
     let shared: string | null = null;
+    let sharedDuration: DueDuration = "1year";
     for (const key of keys) {
       const row = intervals[key];
       const due = row?.value && row.unit
@@ -693,14 +785,25 @@ export function VaccinationForm({
               kit.dueIntervalValue,
               kit.dueIntervalUnit,
             )
-          : null;
+          : dueDateFromDuration(administeredAt, "1year");
       if (due) {
         dues[key] = due;
+        durations[key] = durationMatchingDue(administeredAt, due);
         shared = shared ?? due;
+        sharedDuration = durations[key];
+      } else {
+        durations[key] = "1year";
+        const fallback = dueDateFromDuration(administeredAt, "1year");
+        if (fallback) {
+          dues[key] = fallback;
+          shared = shared ?? fallback;
+        }
       }
     }
     setNextDueDate(shared ?? "");
+    setDueDuration(sharedDuration);
     setProtocolDues(dues);
+    setProtocolDurations(durations);
   }
 
   return (
@@ -734,7 +837,7 @@ export function VaccinationForm({
         const shared = {
           lotNumber: lotNumber || undefined,
           manufacturer: manufacturer || undefined,
-          lotExpiration: isRabies && lotExpiration ? lotExpiration : undefined,
+          lotExpiration: lotExpiration || undefined,
           administrationSite:
             isRabies && administrationSite.trim()
               ? administrationSite.trim()
@@ -900,6 +1003,7 @@ export function VaccinationForm({
               if (p) {
                 setVaccineName(planDisplayName(p.planName, p.name));
                 if (p.lotNumber) setLotNumber(p.lotNumber);
+                if (p.expirationDate) setLotExpiration(p.expirationDate);
               }
             }}
           />
@@ -935,6 +1039,16 @@ export function VaccinationForm({
         <label className="mb-1 block text-xs font-medium">Lot number</label>
         <Input value={lotNumber} onChange={(e) => setLotNumber(e.target.value)} />
       </div>
+      <div>
+        <label className="mb-1 block text-xs font-medium">
+          Lot expiration
+        </label>
+        <Input
+          type="date"
+          value={lotExpiration}
+          onChange={(e) => setLotExpiration(e.target.value)}
+        />
+      </div>
       {isRabies && (
         <>
           <div>
@@ -946,16 +1060,6 @@ export function VaccinationForm({
               onChange={(e) => setTagNumber(e.target.value)}
               placeholder="Tag #"
               required
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium">
-              Lot expiration
-            </label>
-            <Input
-              type="date"
-              value={lotExpiration}
-              onChange={(e) => setLotExpiration(e.target.value)}
             />
           </div>
           <div>
@@ -995,7 +1099,7 @@ export function VaccinationForm({
       {isCombo ? (
         <div className="sm:col-span-2 space-y-2 rounded-md border border-border bg-muted/30 p-3">
           <p className="text-xs font-medium">
-            Combo product — set a next due date for each reminder
+            Combo product — set next due for each reminder
           </p>
           <p className="text-xs text-muted-foreground">
             {selectedKit?.isCombo
@@ -1005,23 +1109,50 @@ export function VaccinationForm({
             own vaccine history row and overdue tracking.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
-            {protocols.map((key) => (
-              <div key={key}>
-                <label className="mb-1 block text-xs font-medium">
-                  Next due — {protocolLabel(key)}
-                </label>
-                <Input
-                  type="date"
-                  value={protocolDues[key] ?? ""}
-                  onChange={(e) =>
-                    setProtocolDues((prev) => ({
-                      ...prev,
-                      [key]: e.target.value,
-                    }))
-                  }
-                />
-              </div>
-            ))}
+            {protocols.map((key) => {
+              const duration = protocolDurations[key] ?? "1year";
+              return (
+                <div key={key} className="space-y-2">
+                  <label className="mb-1 block text-xs font-medium">
+                    Next due — {protocolLabel(key)}
+                  </label>
+                  <select
+                    value={duration}
+                    onChange={(e) =>
+                      applyProtocolDuration(
+                        key,
+                        e.target.value as DueDuration
+                      )
+                    }
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="1year">1 year</option>
+                    <option value="3year">3 year</option>
+                    <option value="other">Other</option>
+                  </select>
+                  {duration === "other" ? (
+                    <Input
+                      type="date"
+                      value={protocolDues[key] ?? ""}
+                      onChange={(e) =>
+                        setProtocolDues((prev) => ({
+                          ...prev,
+                          [key]: e.target.value,
+                        }))
+                      }
+                    />
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Due{" "}
+                      {formatVisitDate(
+                        protocolDues[key] ||
+                          dueDateFromDuration(administeredAt, duration)
+                      )}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
           </div>
           {kitDueLabel && (
             <p className="text-xs text-muted-foreground">
@@ -1031,18 +1162,41 @@ export function VaccinationForm({
           )}
         </div>
       ) : (
-        <div>
+        <div className="space-y-2">
           <label className="mb-1 block text-xs font-medium">
             Next due
             {protocols[0] ? ` (${protocolLabel(protocols[0])})` : ""}
           </label>
-          <Input
-            type="date"
-            value={nextDueDate}
-            onChange={(e) => setNextDueDate(e.target.value)}
-          />
+          <select
+            value={dueDuration}
+            onChange={(e) => applyDueDuration(e.target.value as DueDuration)}
+            className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+          >
+            <option value="1year">1 year</option>
+            <option value="3year">3 year</option>
+            <option value="other">Other</option>
+          </select>
+          {dueDuration === "other" ? (
+            <Input
+              type="date"
+              value={nextDueDate}
+              onChange={(e) => {
+                setNextDueDate(e.target.value);
+                if (protocols[0]) {
+                  setProtocolDues((prev) => ({
+                    ...prev,
+                    [protocols[0]!]: e.target.value,
+                  }));
+                }
+              }}
+            />
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Due {formatVisitDate(nextDueDate)}
+            </p>
+          )}
           {kitDueLabel && (
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               From kit protocol: {kitDueLabel}
             </p>
           )}
