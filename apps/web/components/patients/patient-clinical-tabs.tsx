@@ -1254,6 +1254,15 @@ export function ProblemsTab({
     onError: (err) => toast.error(err.message),
   });
 
+  const deleteProblem = trpc.records.deleteProblem.useMutation({
+    onSuccess: () => {
+      toast.success("Problem removed");
+      setEditingId(null);
+      invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
   const updateStatus = trpc.records.updateProblemStatus.useMutation({
     onSuccess: () => {
       toast.success("Problem resolved");
@@ -1314,7 +1323,7 @@ export function ProblemsTab({
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">
                     Diagnosis
                   </th>
-                  <th className="w-28 px-4 py-3 text-right font-medium text-muted-foreground">
+                  <th className="w-48 px-4 py-3 text-right font-medium text-muted-foreground">
                     Resolved
                   </th>
                 </tr>
@@ -1322,6 +1331,8 @@ export function ProblemsTab({
               <tbody>
                 {activeProblems.map((problem) => {
                   const isEditing = editingId === problem.id;
+                  const problemBusy =
+                    updateProblem.isPending || deleteProblem.isPending;
                   return (
                     <tr key={problem.id} className="border-b border-border last:border-0">
                       <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
@@ -1355,10 +1366,10 @@ export function ProblemsTab({
                       </td>
                       <td className="px-4 py-3">
                         {isEditing ? (
-                          <div className="flex justify-end gap-2">
+                          <div className="flex flex-wrap justify-end gap-2">
                             <Button
                               size="sm"
-                              disabled={updateProblem.isPending}
+                              disabled={problemBusy}
                               onClick={saveProblem}
                             >
                               {updateProblem.isPending ? "Saving..." : "Save"}
@@ -1366,10 +1377,27 @@ export function ProblemsTab({
                             <Button
                               size="sm"
                               variant="outline"
-                              disabled={updateProblem.isPending}
+                              disabled={problemBusy}
                               onClick={() => setEditingId(null)}
                             >
                               Cancel
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={problemBusy}
+                              onClick={() => {
+                                if (
+                                  confirm(
+                                    "Remove this problem from the list?"
+                                  )
+                                ) {
+                                  deleteProblem.mutate({ id: problem.id });
+                                }
+                              }}
+                            >
+                              <Trash2 className="mr-1 h-3.5 w-3.5" />
+                              Delete
                             </Button>
                           </div>
                         ) : (
