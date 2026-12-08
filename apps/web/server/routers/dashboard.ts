@@ -1237,7 +1237,7 @@ export const dashboardRouter = createRouter({
         ]
           .filter(Boolean)
           .join(" · "),
-        href: `/inventory?highlight=${product.id}`,
+        href: "/inventory",
         sortAt: new Date(
           Number(exp.slice(0, 4)),
           Number(exp.slice(5, 7)) - 1,
