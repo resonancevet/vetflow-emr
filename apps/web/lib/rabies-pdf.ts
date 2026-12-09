@@ -219,8 +219,8 @@ export function generateRabiesCertificatePdf(
   );
 
   doc.text("VETERINARY CLINIC", TEXT_LEFT, 172);
-  // Template places this header near mid-page (x≈216).
-  doc.text("OWNER OF ANIMAL", 216, 172);
+  // Align with owner address column (template pads spaces from x≈216 → text at x=324).
+  doc.text("OWNER OF ANIMAL", OWNER_X, 172);
 
   doc.setFont(FONT, "normal");
   const clinicLines = [
