@@ -45,6 +45,8 @@ export type RabiesCertificateData = {
   color?: string;
   age?: string;
   weight?: string;
+  /** Patient microchip (not on Roma Word template; added per clinic request). */
+  microchip?: string;
   tagNumber: string;
   vaccinationDate: string;
   nextDueDate?: string;
@@ -257,6 +259,8 @@ export function generateRabiesCertificatePdf(
   );
 
   doc.setFontSize(12);
+  // MICROCHIP sits after WEIGHT (clinic add-on; not on Word template).
+  // Same bold-label / normal-value style as SPECIES…WEIGHT; RABIES TAG value stays bold.
   const patientRows: Array<[string, string, boolean]> = [
     ["PATIENT:", dash(data.patientName), false],
     ["SPECIES:", formatSpeciesLabel(data.species), false],
@@ -265,18 +269,21 @@ export function generateRabiesCertificatePdf(
     ["COLOR:", dash(data.color), false],
     ["AGE:", dash(data.age), false],
     ["WEIGHT:", dash(data.weight), false],
+    ["MICROCHIP:", dash(data.microchip), false],
     ["RABIES TAG:", dash(data.tagNumber), true],
   ];
 
-  // PATIENT…WEIGHT ~13.8pt; RABIES TAG slightly lower (template).
-  const rowYs = [294, 308, 322, 336, 350, 364, 378, 405];
+  // ~14pt row rhythm; RABIES TAG kept slightly lower than a pure grid step.
+  const rowYs = [294, 308, 322, 336, 350, 364, 378, 392, 410];
   for (let i = 0; i < patientRows.length; i++) {
     const [label, value, valueBold] = patientRows[i]!;
     const y = rowYs[i]!;
     doc.setFont(FONT, "bold");
     doc.text(label, TEXT_LEFT, y);
     doc.setFont(FONT, valueBold ? "bold" : "normal");
-    doc.text(value, VALUE_X, y);
+    const maxW = PHOTO.x - VALUE_X - 8;
+    const wrapped = doc.splitTextToSize(value, maxW);
+    doc.text(wrapped, VALUE_X, y);
   }
 
   if (data.photo?.bytes?.length) {

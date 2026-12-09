@@ -178,6 +178,7 @@ async function generateAndFileRabiesCertificate(
       sex: patients.sex,
       color: patients.color,
       dob: patients.dob,
+      microchipNumber: patients.microchipNumber,
       photoUrl: patients.photoUrl,
       clientId: patients.clientId,
     })
@@ -275,6 +276,7 @@ async function generateAndFileRabiesCertificate(
     color: patient.color ?? undefined,
     age: formatCertificateAge(patient.dob, opts.administeredAt),
     weight: weightLabel,
+    microchip: patient.microchipNumber ?? undefined,
     tagNumber: opts.tagNumber,
     vaccinationDate: new Date(opts.administeredAt).toLocaleDateString(),
     nextDueDate: opts.nextDueDate
