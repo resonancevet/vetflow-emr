@@ -22,7 +22,7 @@ import {
 } from "@openpims/db";
 import { recordProductUsage } from "../lib/stock";
 import { addProblemsFromDiagnosis, diagnosisDate } from "../lib/problems";
-import { deleteFile as deleteFileFromS3 } from "@/lib/s3";
+import { deleteFile as deleteFileFromS3, getObject } from "@/lib/s3";
 import {
   assertNotStale,
   clientUpdatedAtSchema,
@@ -36,7 +36,13 @@ import {
 } from "@/lib/due-interval";
 import { createRouter, protectedProcedure, requireRole } from "../trpc";
 import { vaccineProtocolKeys } from "@/lib/vaccination-due";
-import { generateRabiesCertificatePdf } from "@/lib/rabies-pdf";
+import {
+  formatCertificateAge,
+  formatCertificateWeightLb,
+  formatLotExpirationLabel,
+  generateRabiesCertificatePdf,
+  type RabiesCertificatePhoto,
+} from "@/lib/rabies-pdf";
 import { storePracticeFile } from "../lib/store-practice-file";
 import { autoCompleteRabiesCertificateItems } from "./visit-checklists";
 import { TRPCError } from "@trpc/server";
@@ -62,29 +68,86 @@ function mapFileRow(row: {
   };
 }
 
-function formatAgeFromDob(dob: string | Date | null | undefined): string {
-  if (!dob) return "—";
-  const birth =
-    typeof dob === "string"
-      ? new Date(
-          Number(dob.slice(0, 4)),
-          Number(dob.slice(5, 7)) - 1,
-          Number(dob.slice(8, 10))
-        )
-      : dob;
-  if (Number.isNaN(birth.getTime())) return "—";
-  const now = new Date();
-  let years = now.getFullYear() - birth.getFullYear();
-  const m = now.getMonth() - birth.getMonth();
-  if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) years -= 1;
-  if (years < 1) {
-    const months =
-      (now.getFullYear() - birth.getFullYear()) * 12 +
-      now.getMonth() -
-      birth.getMonth();
-    return `${Math.max(months, 0)} months`;
+function mimeToPhotoFormat(
+  mimeType?: string | null
+): RabiesCertificatePhoto["format"] | null {
+  const mime = (mimeType ?? "").toLowerCase();
+  if (mime.includes("png")) return "PNG";
+  if (mime.includes("webp")) return "WEBP";
+  if (mime.includes("jpeg") || mime.includes("jpg")) return "JPEG";
+  return null;
+}
+
+function sniffPhotoFormat(
+  bytes: Uint8Array
+): RabiesCertificatePhoto["format"] | null {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50) return "PNG";
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8) return "JPEG";
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "WEBP";
   }
-  return `${years} years`;
+  return null;
+}
+
+/** Resolve patient.photoUrl (`/api/files/{id}`) into embeddable certificate image bytes. */
+async function loadPatientPhotoForCertificate(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  db: any,
+  practiceId: string,
+  photoUrl: string | null | undefined
+): Promise<RabiesCertificatePhoto | null> {
+  if (!photoUrl?.trim()) return null;
+  const match = photoUrl.trim().match(/\/api\/files\/([0-9a-f-]{36})/i);
+  if (!match?.[1]) return null;
+
+  try {
+    const [row] = await db
+      .select({
+        fileKey: files.fileKey,
+        mimeType: files.mimeType,
+        content: files.content,
+      })
+      .from(files)
+      .where(
+        and(
+          eq(files.id, match[1]),
+          eq(files.practiceId, practiceId),
+          isNull(files.deletedAt)
+        )
+      )
+      .limit(1);
+
+    if (!row) return null;
+
+    let bytes: Uint8Array | null = null;
+    if (row.content && row.content.length > 0) {
+      bytes = Uint8Array.from(row.content as Buffer);
+    } else if (row.fileKey) {
+      const obj = await getObject(row.fileKey);
+      if (obj.Body) {
+        const buf = Buffer.from(await obj.Body.transformToByteArray());
+        bytes = Uint8Array.from(buf);
+      }
+    }
+    if (!bytes?.length) return null;
+
+    const format =
+      mimeToPhotoFormat(row.mimeType) ?? sniffPhotoFormat(bytes) ?? "JPEG";
+    return { bytes, format };
+  } catch (err) {
+    console.error("Rabies certificate patient photo load failed:", err);
+    return null;
+  }
 }
 
 async function generateAndFileRabiesCertificate(
@@ -110,10 +173,12 @@ async function generateAndFileRabiesCertificate(
   const [patient] = await ctx.db
     .select({
       name: patients.name,
+      species: patients.species,
       breed: patients.breed,
       sex: patients.sex,
       color: patients.color,
       dob: patients.dob,
+      photoUrl: patients.photoUrl,
       clientId: patients.clientId,
     })
     .from(patients)
@@ -178,7 +243,7 @@ async function generateAndFileRabiesCertificate(
   if (weight?.weightKg != null) {
     const kg = parseFloat(String(weight.weightKg));
     if (Number.isFinite(kg)) {
-      weightLabel = `${(kg * 2.20462).toFixed(1)}lbs`;
+      weightLabel = formatCertificateWeightLb(kg);
     }
   }
 
@@ -189,18 +254,26 @@ async function generateAndFileRabiesCertificate(
     .filter(Boolean)
     .join(" ");
 
+  const photo = await loadPatientPhotoForCertificate(
+    ctx.db,
+    ctx.practiceId,
+    patient.photoUrl
+  );
+
   const doc = generateRabiesCertificatePdf({
     practiceName: practice?.name ?? "Veterinary Practice",
+    // Template shows city/state (e.g. "Nottingham, NH") — use practice.address as that line.
     practiceAddress: practice?.address ?? undefined,
     practicePhone: practice?.phone ?? undefined,
     clientName: [client?.firstName, client?.lastName].filter(Boolean).join(" "),
     clientAddress: client?.address ?? undefined,
     clientCityStateZip: cityStateZip || undefined,
     patientName: patient.name,
+    species: patient.species ?? undefined,
     breed: patient.breed ?? undefined,
     sex: patient.sex ?? undefined,
     color: patient.color ?? undefined,
-    age: formatAgeFromDob(patient.dob),
+    age: formatCertificateAge(patient.dob, opts.administeredAt),
     weight: weightLabel,
     tagNumber: opts.tagNumber,
     vaccinationDate: new Date(opts.administeredAt).toLocaleDateString(),
@@ -215,14 +288,9 @@ async function generateAndFileRabiesCertificate(
     licenseNumber: vet?.licenseNumber ?? undefined,
     manufacturer: opts.manufacturer ?? undefined,
     lotNumber: opts.lotNumber ?? undefined,
-    lotExpiration: opts.lotExpiration
-      ? new Date(
-          Number(opts.lotExpiration.slice(0, 4)),
-          Number(opts.lotExpiration.slice(5, 7)) - 1,
-          Number(opts.lotExpiration.slice(8, 10))
-        ).toLocaleDateString()
-      : undefined,
+    lotExpiration: formatLotExpirationLabel(opts.lotExpiration) ?? undefined,
     administrationSite: opts.administrationSite ?? undefined,
+    photo,
   });
 
   const buffer = Buffer.from(doc.output("arraybuffer"));
