@@ -78,7 +78,10 @@ export function TaskListCard() {
   const router = useRouter();
   const utils = trpc.useUtils();
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  const { data, isLoading, isError, error } = trpc.dashboard.listTasks.useQuery();
+  const [includeUpcoming, setIncludeUpcoming] = useState(false);
+  const { data, isLoading, isError, error } = trpc.dashboard.listTasks.useQuery({
+    includeUpcoming,
+  });
   const tasks = data ?? [];
 
   const completeReminder = trpc.staffReminders.complete.useMutation({
@@ -101,6 +104,17 @@ export function TaskListCard() {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={includeUpcoming}
+              onChange={(e) => setIncludeUpcoming(e.target.checked)}
+              className="rounded border-gray-300"
+            />
+            <span className="whitespace-nowrap text-muted-foreground">
+              Show upcoming
+            </span>
+          </label>
           {tasks.length > 0 && (
             <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
               {tasks.length}
@@ -163,6 +177,11 @@ export function TaskListCard() {
                       >
                         {meta.label}
                       </span>
+                      {task.isUpcoming ? (
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                          Upcoming
+                        </span>
+                      ) : null}
                     </span>
                     {task.subtitle ? (
                       <span className="mt-0.5 block truncate text-xs text-muted-foreground">
