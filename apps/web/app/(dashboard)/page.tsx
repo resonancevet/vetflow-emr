@@ -72,9 +72,9 @@ const kpiConfig = [
     format: (v: number) => String(v),
   },
   {
-    key: "pendingSoaps" as const,
-    label: "Pending SOAPs",
-    description: "Draft notes not yet finalized",
+    key: "pendingRecords" as const,
+    label: "Pending Records",
+    description: "Draft SOAPs and open lab results",
     icon: FileText,
     format: (v: number) => String(v),
   },
