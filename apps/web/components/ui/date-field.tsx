@@ -89,6 +89,7 @@ export function DateField({
   const selected = parseYmd(value);
   const practiceTimezone = usePracticeTimezone();
   // Practice calendar day — browser-local Date can be "tomorrow" vs clinic TZ after UTC midnight.
+  // (rebuild touch for Vercel production after merge #38)
   const today = useMemo(() => {
     const ymd = todayDateInput(practiceTimezone);
     const parsed = parseYmd(ymd);
