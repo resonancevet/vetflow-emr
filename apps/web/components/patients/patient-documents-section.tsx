@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { FileText, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import { formatPracticeShortDate } from "@/lib/practice-datetime";
+import { usePracticeTimezone } from "@/lib/use-practice-timezone";
 import { Button } from "@/components/ui/button";
 import { normalizeImageForUpload, uploadFileToApi } from "@/lib/upload";
 
@@ -14,6 +16,7 @@ export function PatientDocumentsSection({
   patientId: string;
   canManage: boolean;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const utils = trpc.useUtils();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -115,7 +118,7 @@ export function PatientDocumentsSection({
                   </a>
                   <p className="text-xs text-muted-foreground">
                     {file.createdAt
-                      ? new Date(file.createdAt).toLocaleDateString()
+                      ? formatPracticeShortDate(file.createdAt, practiceTimezone)
                       : ""}
                     {file.sourceLabel ? ` · ${file.sourceLabel}` : ""}
                   </p>

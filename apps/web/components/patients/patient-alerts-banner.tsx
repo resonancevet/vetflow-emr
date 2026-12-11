@@ -7,6 +7,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { toDateInput } from "@/lib/practice-datetime";
 
 type AlertType = "behavior" | "medical" | "financial" | "other";
 type AllergySeverity = "mild" | "moderate" | "severe";
@@ -349,7 +350,7 @@ export function PatientAlertsManageButton({
                               title: alert.title,
                               notes: alert.notes ?? "",
                               expiresAt: alert.expiresAt
-                                ? new Date(alert.expiresAt).toISOString().slice(0, 10)
+                                ? toDateInput(new Date(alert.expiresAt))
                                 : "",
                             });
                             setEditSnapshot({ updatedAt: alert.updatedAt });

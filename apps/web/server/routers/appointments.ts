@@ -423,6 +423,7 @@ export const appointmentsRouter = createRouter({
       .select({
         startHour: practices.scheduleStartHour,
         endHour: practices.scheduleEndHour,
+        timezone: practices.timezone,
       })
       .from(practices)
       .where(eq(practices.id, ctx.practiceId))
@@ -431,6 +432,7 @@ export const appointmentsRouter = createRouter({
     return {
       startHour: practice?.startHour ?? 8,
       endHour: practice?.endHour ?? 18,
+      timezone: practice?.timezone ?? "America/New_York",
     };
   }),
 

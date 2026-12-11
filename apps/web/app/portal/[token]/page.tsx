@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { calculateAge } from "@/lib/practice-datetime";
 
 const speciesEmoji: Record<string, string> = {
   canine: "🐶",
@@ -16,17 +17,6 @@ const speciesEmoji: Record<string, string> = {
   other: "🐾",
 };
 
-function calculateAge(dob: string | null): string {
-  if (!dob) return "Unknown age";
-  const birth = new Date(dob);
-  const now = new Date();
-  const years = now.getFullYear() - birth.getFullYear();
-  const months = now.getMonth() - birth.getMonth();
-  const totalMonths = years * 12 + months;
-  if (totalMonths < 12) return `${totalMonths} month${totalMonths !== 1 ? "s" : ""} old`;
-  const y = Math.floor(totalMonths / 12);
-  return `${y} year${y !== 1 ? "s" : ""} old`;
-}
 
 export default function PortalHomePage() {
   return (
@@ -168,7 +158,7 @@ function PortalHomePageContent() {
                       {pet.breed || pet.species}
                     </p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      {calculateAge(pet.dob)}
+                      {calculateAge(pet.dob, { style: "long" })}
                     </p>
                   </div>
                 </div>

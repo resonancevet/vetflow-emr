@@ -8,6 +8,12 @@ import { generateDischargeInstructions } from "@/lib/pdf";
 import { uploadFileToApi } from "@/lib/upload";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import {
+  formatPracticeShortDate,
+  formatPracticeTime,
+  getZonedParts,
+} from "@/lib/practice-datetime";
+import { usePracticeTimezone } from "@/lib/use-practice-timezone";
 
 // --- Types ---
 
@@ -125,8 +131,9 @@ function getTimeAgo(startTime: Date | string): string {
   return `${hours}h ${mins}m ago`;
 }
 
-function formatCurrentTime(date: Date): string {
+function formatCurrentTime(date: Date, timezone?: string | null): string {
   return date.toLocaleTimeString("en-US", {
+    timeZone: timezone || undefined,
     hour: "numeric",
     minute: "2-digit",
     second: "2-digit",
@@ -134,8 +141,9 @@ function formatCurrentTime(date: Date): string {
   });
 }
 
-function formatCurrentDate(date: Date): string {
+function formatCurrentDate(date: Date, timezone?: string | null): string {
   return date.toLocaleDateString("en-US", {
+    timeZone: timezone || undefined,
     weekday: "long",
     year: "numeric",
     month: "long",
@@ -252,6 +260,7 @@ function AppointmentDetailModal({
   onStatusChange: (id: string, status: AppointmentStatus) => void;
   isUpdating: boolean;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const modalRef = useRef<HTMLDivElement>(null);
   const createDischarge = trpc.compliance.createDischargeInstructions.useMutation();
   const attachDischargePdf = trpc.compliance.attachDischargePdf.useMutation();
@@ -321,7 +330,9 @@ function AppointmentDetailModal({
     }
 
     setIsSavingDischarge(true);
-    const visitDate = new Date(appointment.startTime).toISOString().slice(0, 10);
+    const parts = getZonedParts(appointment.startTime, practiceTimezone);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const visitDate = `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
 
     try {
       const record = await createDischarge.mutateAsync({
@@ -341,7 +352,10 @@ function AppointmentDetailModal({
         clientName,
         clientAddress: appointment.clientAddress ?? undefined,
         clientPhone: appointment.clientPhone ?? undefined,
-        visitDate: new Date(appointment.startTime).toLocaleDateString(),
+        visitDate: formatPracticeShortDate(
+          appointment.startTime,
+          practiceTimezone
+        ),
         doctorName: appointment.doctorName || undefined,
         medications: [] as Array<{
           name: string;
@@ -433,11 +447,7 @@ function AppointmentDetailModal({
             <div className="flex items-center gap-2 text-muted-foreground">
               <Clock className="h-3.5 w-3.5" />
               <span>
-                {start.toLocaleTimeString("en-US", {
-                  hour: "numeric",
-                  minute: "2-digit",
-                  hour12: true,
-                })}{" "}
+                {formatPracticeTime(start, practiceTimezone)}{" "}
                 ({getTimeAgo(appointment.startTime)})
               </span>
             </div>
@@ -510,6 +520,7 @@ function AppointmentDetailModal({
 // --- Main Page ---
 
 export default function WhiteboardPage() {
+  const practiceTimezone = usePracticeTimezone();
   const [selectedAppointment, setSelectedAppointment] =
     useState<WhiteboardAppointment | null>(null);
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
@@ -571,10 +582,14 @@ export default function WhiteboardPage() {
         </div>
         <div className="text-right">
           <p className="text-sm font-medium">
-            {currentTime ? formatCurrentTime(currentTime) : "\u00A0"}
+            {currentTime
+              ? formatCurrentTime(currentTime, practiceTimezone)
+              : "\u00A0"}
           </p>
           <p className="text-xs text-muted-foreground">
-            {currentTime ? formatCurrentDate(currentTime) : "\u00A0"}
+            {currentTime
+              ? formatCurrentDate(currentTime, practiceTimezone)
+              : "\u00A0"}
           </p>
         </div>
       </div>

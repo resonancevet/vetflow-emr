@@ -15,6 +15,12 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import {
+  formatPracticeDateTime,
+  formatVisitDate,
+  todayDateInput,
+} from "@/lib/practice-datetime";
+import { usePracticeTimezone } from "@/lib/use-practice-timezone";
 import { generateDischargeInstructions } from "@/lib/pdf";
 import { uploadFileToApi } from "@/lib/upload";
 import {
@@ -93,7 +99,7 @@ const emptyAnesthesiaForm = {
   notes: "",
 };
 const emptyDischargeForm = {
-  visitDate: new Date().toISOString().slice(0, 10),
+  visitDate: todayDateInput(),
   diagnosis: "",
   doctorName: "",
   instructions: "",
@@ -129,6 +135,7 @@ export function PatientComplianceSection({
   patient: PatientInfo;
   canManage: boolean;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const utils = trpc.useUtils();
   const clientName =
     [patient.clientFirstName, patient.clientLastName].filter(Boolean).join(" ") ||
@@ -258,7 +265,7 @@ export function PatientComplianceSection({
         clientName,
         clientAddress: patient.clientAddress ?? undefined,
         clientPhone: patient.clientPhone ?? undefined,
-        visitDate: new Date(dischargeForm.visitDate).toLocaleDateString(),
+        visitDate: formatVisitDate(dischargeForm.visitDate),
         doctorName: dischargeForm.doctorName || undefined,
         diagnosis: dischargeForm.diagnosis || undefined,
         medications: [] as Array<{
@@ -268,7 +275,7 @@ export function PatientComplianceSection({
         }>,
         instructions,
         followUpDate: dischargeForm.followUpDate
-          ? new Date(dischargeForm.followUpDate).toLocaleDateString()
+          ? formatVisitDate(dischargeForm.followUpDate)
           : undefined,
         emergencyNotes: dischargeForm.emergencyNotes || undefined,
       };
@@ -326,14 +333,14 @@ export function PatientComplianceSection({
       clientAddress: patient.clientAddress ?? undefined,
       clientPhone: patient.clientPhone ?? undefined,
       visitDate: row.visitDate
-        ? new Date(row.visitDate).toLocaleDateString()
+        ? formatVisitDate(row.visitDate)
         : "Unknown",
       doctorName: row.doctorName ?? undefined,
       diagnosis: row.diagnosis ?? undefined,
       medications: row.medications ?? [],
       instructions,
       followUpDate: row.followUpDate
-        ? new Date(row.followUpDate).toLocaleDateString()
+        ? formatVisitDate(row.followUpDate)
         : undefined,
       followUpNotes: row.followUpNotes ?? undefined,
       restrictions: row.restrictions ?? undefined,
@@ -375,7 +382,7 @@ export function PatientComplianceSection({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium">
                     {v.recordedAt
-                      ? new Date(v.recordedAt).toLocaleString()
+                      ? formatPracticeDateTime(v.recordedAt, practiceTimezone)
                       : "Unknown"}
                   </span>
                   <span className="text-xs uppercase text-muted-foreground">
@@ -505,7 +512,7 @@ export function PatientComplianceSection({
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {c.documentedAt
-                    ? new Date(c.documentedAt).toLocaleString()
+                    ? formatPracticeDateTime(c.documentedAt, practiceTimezone)
                     : ""}{" "}
                   — {c.authorName}
                 </p>
@@ -595,11 +602,11 @@ export function PatientComplianceSection({
                   <p className="font-medium">
                     Visit{" "}
                     {d.visitDate
-                      ? new Date(d.visitDate).toLocaleDateString()
+                      ? formatVisitDate(d.visitDate)
                       : "Unknown"}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Issued {d.issuedAt ? new Date(d.issuedAt).toLocaleString() : ""}{" "}
+                    Issued {d.issuedAt ? formatPracticeDateTime(d.issuedAt, practiceTimezone) : ""}{" "}
                     by {d.authorName}
                   </p>
                 </div>
@@ -688,7 +695,7 @@ export function PatientComplianceSection({
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {t.administeredAt
-                    ? new Date(t.administeredAt).toLocaleString()
+                    ? formatPracticeDateTime(t.administeredAt, practiceTimezone)
                     : ""}{" "}
                   · {t.route ?? "route n/a"} · {t.administratorName}
                 </p>
@@ -809,11 +816,11 @@ export function PatientComplianceSection({
               <li key={c.id} className="rounded-md border border-border px-3 py-2">
                 <p className="font-medium">
                   {c.custodyStart
-                    ? new Date(c.custodyStart).toLocaleString()
+                    ? formatPracticeDateTime(c.custodyStart, practiceTimezone)
                     : "Start unknown"}
                   {" → "}
                   {c.custodyEnd
-                    ? new Date(c.custodyEnd).toLocaleString()
+                    ? formatPracticeDateTime(c.custodyEnd, practiceTimezone)
                     : "ongoing"}
                 </p>
                 {c.reason && (
@@ -886,7 +893,7 @@ export function PatientComplianceSection({
               <li key={a.id} className="rounded-md border border-border px-3 py-2">
                 <p className="font-medium">
                   {a.createdAt
-                    ? new Date(a.createdAt).toLocaleString()
+                    ? formatPracticeDateTime(a.createdAt, practiceTimezone)
                     : "Unknown"}{" "}
                   — {a.recorderName}
                 </p>

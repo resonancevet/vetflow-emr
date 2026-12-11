@@ -1,3 +1,5 @@
+import { todayDateInput } from "@/lib/practice-datetime";
+
 /** Normalize CSV/manual price strings to dollars with 2 decimal places. */
 export function normalizePrice(raw: string): string | null {
   let s = raw.trim();
@@ -101,6 +103,6 @@ export function calcLineTotal(
   return ((isNaN(price) ? 0 : price) * quantity).toFixed(2);
 }
 
-export function todayDateString(): string {
-  return new Date().toISOString().slice(0, 10);
+export function todayDateString(timezone?: string | null): string {
+  return todayDateInput(timezone);
 }
