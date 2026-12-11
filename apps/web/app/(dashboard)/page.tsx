@@ -72,9 +72,9 @@ const kpiConfig = [
     format: (v: number) => String(v),
   },
   {
-    key: "pendingSoaps" as const,
-    label: "Pending SOAPs",
-    description: "Draft notes not yet finalized",
+    key: "pendingRecords" as const,
+    label: "Pending Records",
+    description: "Draft SOAPs and open lab results",
     icon: FileText,
     format: (v: number) => String(v),
   },
@@ -320,6 +320,8 @@ export default function DashboardPage() {
         )}
       </div>
 
+      <TaskListCard />
+
       <div className="rounded-lg border border-border bg-card">
         <div className="flex items-center justify-between border-b border-border px-6 py-4">
           <div>
@@ -562,8 +564,6 @@ export default function DashboardPage() {
           )}
         </div>
       </div>
-
-      <TaskListCard />
 
       <ApproveAppointmentRequestModal
         request={approveTarget}

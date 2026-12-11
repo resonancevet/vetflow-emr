@@ -22,6 +22,7 @@ import {
   practices,
   products,
   soapNotes,
+  labResults,
   invoices,
   visitChecklists,
   visitChecklistItems,
@@ -165,6 +166,7 @@ export const dashboardRouter = createRouter({
       todayAppointmentsResult,
       patientsSeenResult,
       pendingSoapsResult,
+      pendingLabsResult,
       pendingApptRequestsResult,
     ] = await Promise.all([
       ctx.db
@@ -205,6 +207,17 @@ export const dashboardRouter = createRouter({
 
       ctx.db
         .select({ count: sql<number>`count(*)` })
+        .from(labResults)
+        .where(
+          and(
+            eq(labResults.practiceId, ctx.practiceId),
+            isNull(labResults.deletedAt),
+            eq(labResults.status, "pending")
+          )
+        ),
+
+      ctx.db
+        .select({ count: sql<number>`count(*)` })
         .from(communications)
         .where(
           and(
@@ -220,10 +233,13 @@ export const dashboardRouter = createRouter({
         ),
     ]);
 
+    const pendingSoaps = Number(pendingSoapsResult[0]?.count ?? 0);
+    const pendingLabs = Number(pendingLabsResult[0]?.count ?? 0);
+
     return {
       todayAppointments: Number(todayAppointmentsResult[0]?.count ?? 0),
       patientsSeen: Number(patientsSeenResult[0]?.count ?? 0),
-      pendingSoaps: Number(pendingSoapsResult[0]?.count ?? 0),
+      pendingRecords: pendingSoaps + pendingLabs,
       pendingAppointmentRequests: Number(
         pendingApptRequestsResult[0]?.count ?? 0
       ),
@@ -630,7 +646,7 @@ export const dashboardRouter = createRouter({
     }),
 
   /**
-   * Aggregated practice task list: invoices, SOAPs, mailings, follow-ups, calls.
+   * Aggregated practice task list: invoices, SOAPs, labs, mailings, follow-ups, calls.
    */
   listTasks: protectedProcedure.query(async ({ ctx }) => {
     await autoFinalizeStaleSoapNotes(ctx.db);
@@ -660,6 +676,7 @@ export const dashboardRouter = createRouter({
       category:
         | "invoice"
         | "soap"
+        | "lab"
         | "mailing"
         | "follow_up"
         | "phone"
@@ -938,6 +955,47 @@ export const dashboardRouter = createRouter({
         subtitle: who || "Draft SOAP note",
         href: `/patients/${soap.patientId}`,
         sortAt: soap.updatedAt ?? soap.createdAt,
+      });
+    }
+
+    const labRows = await ctx.db
+      .select({
+        id: labResults.id,
+        patientId: labResults.patientId,
+        testName: labResults.testName,
+        patientName: patients.name,
+        clientFirstName: clients.firstName,
+        clientLastName: clients.lastName,
+        updatedAt: labResults.updatedAt,
+        createdAt: labResults.createdAt,
+      })
+      .from(labResults)
+      .leftJoin(patients, eq(labResults.patientId, patients.id))
+      .leftJoin(clients, eq(patients.clientId, clients.id))
+      .where(
+        and(
+          eq(labResults.practiceId, ctx.practiceId),
+          isNull(labResults.deletedAt),
+          eq(labResults.status, "pending")
+        )
+      )
+      .orderBy(desc(labResults.updatedAt))
+      .limit(40);
+
+    for (const lab of labRows) {
+      const who = [
+        lab.patientName,
+        [lab.clientFirstName, lab.clientLastName].filter(Boolean).join(" "),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      tasks.push({
+        id: `lab-${lab.id}`,
+        category: "lab",
+        title: `Pending lab — ${lab.testName}`,
+        subtitle: who || "Lab result awaiting completion",
+        href: `/patients/${lab.patientId}`,
+        sortAt: lab.updatedAt ?? lab.createdAt,
       });
     }
 

@@ -8,6 +8,7 @@ import {
   Check,
   ClipboardList,
   FileText,
+  FlaskConical,
   Loader2,
   Mail,
   Phone,
@@ -33,6 +34,12 @@ const categoryMeta: Record<
     label: "SOAP",
     icon: FileText,
     className: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
+  },
+  lab: {
+    label: "Lab",
+    icon: FlaskConical,
+    className:
+      "bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300",
   },
   mailing: {
     label: "Mailing",
@@ -89,7 +96,7 @@ export function TaskListCard() {
         <div>
           <h2 className="font-heading text-lg font-semibold">Task List</h2>
           <p className="text-xs text-muted-foreground">
-            Invoices, SOAPs, mailings, follow-ups, reminders, calls, and
+            Invoices, SOAPs, labs, mailings, follow-ups, reminders, calls, and
             inventory nearing expiration
           </p>
         </div>
