@@ -320,6 +320,8 @@ export default function DashboardPage() {
         )}
       </div>
 
+      <TaskListCard />
+
       <div className="rounded-lg border border-border bg-card">
         <div className="flex items-center justify-between border-b border-border px-6 py-4">
           <div>
@@ -562,8 +564,6 @@ export default function DashboardPage() {
           )}
         </div>
       </div>
-
-      <TaskListCard />
 
       <ApproveAppointmentRequestModal
         request={approveTarget}
