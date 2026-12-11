@@ -9,6 +9,8 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { todayDateInput } from "@/lib/practice-datetime";
+import { usePracticeTimezone } from "@/lib/use-practice-timezone";
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
 const MONTHS = [
@@ -85,10 +87,13 @@ export function DateField({
   allowEmpty?: boolean;
 }) {
   const selected = parseYmd(value);
+  const practiceTimezone = usePracticeTimezone();
+  // Practice calendar day — browser-local Date can be "tomorrow" vs clinic TZ after UTC midnight.
   const today = useMemo(() => {
-    const now = new Date();
-    return { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
-  }, []);
+    const ymd = todayDateInput(practiceTimezone);
+    const parsed = parseYmd(ymd);
+    return parsed ?? { y: 1970, m: 1, d: 1 };
+  }, [practiceTimezone]);
 
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<PickerView>("days");
