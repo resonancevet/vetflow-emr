@@ -648,7 +648,16 @@ export const dashboardRouter = createRouter({
   /**
    * Aggregated practice task list: invoices, SOAPs, labs, mailings, follow-ups, calls.
    */
-  listTasks: protectedProcedure.query(async ({ ctx }) => {
+  listTasks: protectedProcedure
+    .input(
+      z
+        .object({
+          /** When true, include staff reminders due within the next 7 days. */
+          includeUpcoming: z.boolean().optional(),
+        })
+        .optional()
+    )
+    .query(async ({ ctx, input }) => {
     await autoFinalizeStaleSoapNotes(ctx.db);
 
     const [practiceTzRow] = await ctx.db
@@ -689,6 +698,8 @@ export const dashboardRouter = createRouter({
       sortAt: Date;
       /** Present for staff-scheduled reminders so the UI can mark them done. */
       reminderId?: string;
+      /** Staff reminder due after today (only when includeUpcoming). */
+      isUpcoming?: boolean;
     };
 
     const tasks: Task[] = [];
@@ -1179,6 +1190,10 @@ export const dashboardRouter = createRouter({
 
     const endOfToday = new Date(todayStart);
     endOfToday.setHours(23, 59, 59, 999);
+    const reminderDueCutoff = new Date(endOfToday);
+    if (input?.includeUpcoming) {
+      reminderDueCutoff.setDate(reminderDueCutoff.getDate() + 7);
+    }
 
     const reminderRows = await ctx.db
       .select({
@@ -1200,7 +1215,7 @@ export const dashboardRouter = createRouter({
           eq(staffReminders.practiceId, ctx.practiceId),
           isNull(staffReminders.deletedAt),
           isNull(staffReminders.completedAt),
-          lte(staffReminders.dueAt, endOfToday)
+          lte(staffReminders.dueAt, reminderDueCutoff)
         )
       )
       .orderBy(desc(staffReminders.dueAt))
@@ -1216,6 +1231,9 @@ export const dashboardRouter = createRouter({
       const dueLabel = row.dueAt
         ? formatPracticeShortDate(row.dueAt, practiceTimezone)
         : "";
+      const isUpcoming = row.dueAt
+        ? new Date(row.dueAt).getTime() > endOfToday.getTime()
+        : false;
       const href = row.patientId
         ? `/patients/${row.patientId}`
         : row.clientId
@@ -1225,12 +1243,21 @@ export const dashboardRouter = createRouter({
         id: `reminder-${row.id}`,
         category: "reminder",
         title: row.title,
-        subtitle: [who, dueLabel ? `Due ${dueLabel}` : null, row.notes]
+        subtitle: [
+          who,
+          dueLabel
+            ? isUpcoming
+              ? `Upcoming ${dueLabel}`
+              : `Due ${dueLabel}`
+            : null,
+          row.notes,
+        ]
           .filter(Boolean)
           .join(" — "),
         href,
         sortAt: row.dueAt,
         reminderId: row.id,
+        isUpcoming: isUpcoming || undefined,
       });
     }
 
