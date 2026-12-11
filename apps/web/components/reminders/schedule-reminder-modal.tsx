@@ -6,18 +6,29 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/ui/date-field";
+import {
+  parseDateOnly,
+  todayDateInput,
+  toDateInput,
+} from "@/lib/practice-datetime";
+import { usePracticeTimezone } from "@/lib/use-practice-timezone";
 
-function toDateInputValue(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+function addCalendarDays(ymd: string, days: number): string {
+  const base = parseDateOnly(ymd);
+  if (!base) return ymd;
+  base.setDate(base.getDate() + days);
+  return toDateInput(base);
 }
 
 function dueAtFromDateInput(dateStr: string): Date {
   // Noon local avoids timezone edge cases around midnight.
   const [y, m, d] = dateStr.split("-").map(Number);
   return new Date(y, (m ?? 1) - 1, d ?? 1, 12, 0, 0, 0);
+}
+
+function defaultDueDate(practiceTimezone: string): string {
+  return addCalendarDays(todayDateInput(practiceTimezone), 7);
 }
 
 type Props = {
@@ -38,22 +49,19 @@ export function ScheduleReminderModal({
   contextLabel,
 }: Props) {
   const utils = trpc.useUtils();
+  const practiceTimezone = usePracticeTimezone();
   const [title, setTitle] = useState(defaultTitle);
   const [notes, setNotes] = useState("");
-  const [dueDate, setDueDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 7);
-    return toDateInputValue(d);
-  });
+  const [dueDate, setDueDate] = useState(() =>
+    defaultDueDate(practiceTimezone)
+  );
 
   useEffect(() => {
     if (!open) return;
     setTitle(defaultTitle);
     setNotes("");
-    const d = new Date();
-    d.setDate(d.getDate() + 7);
-    setDueDate(toDateInputValue(d));
-  }, [open, defaultTitle]);
+    setDueDate(defaultDueDate(practiceTimezone));
+  }, [open, defaultTitle, practiceTimezone]);
 
   const create = trpc.staffReminders.create.useMutation({
     onSuccess: () => {
@@ -143,11 +151,10 @@ export function ScheduleReminderModal({
 
           <div>
             <label className="mb-1 block text-sm font-medium">Due date *</label>
-            <Input
-              type="date"
+            <DateField
               value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              required
+              onChange={setDueDate}
+              className="h-10 w-full max-w-xs"
             />
             <p className="mt-1 text-xs text-muted-foreground">
               Appears on your Task List on this date (and stays until completed).
