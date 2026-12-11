@@ -40,6 +40,27 @@ export const settingsRouter = createRouter({
     return practice ?? null;
   }),
 
+  /**
+   * Practice timezone + schedule hours for all authenticated staff.
+   * (getPractice is admin-only; UI date/time formatting needs this for every role.)
+   */
+  getPracticeTimezone: protectedProcedure.query(async ({ ctx }) => {
+    const [practice] = await ctx.db
+      .select({
+        timezone: practices.timezone,
+        scheduleStartHour: practices.scheduleStartHour,
+        scheduleEndHour: practices.scheduleEndHour,
+      })
+      .from(practices)
+      .where(eq(practices.id, ctx.practiceId))
+      .limit(1);
+    return {
+      timezone: practice?.timezone ?? "America/New_York",
+      scheduleStartHour: practice?.scheduleStartHour ?? 8,
+      scheduleEndHour: practice?.scheduleEndHour ?? 18,
+    };
+  }),
+
   /** Tax rate for invoice UI / anyone who can bill (not admin-only). */
   getBillingSettings: protectedProcedure.query(async ({ ctx }) => {
     const [practice] = await ctx.db

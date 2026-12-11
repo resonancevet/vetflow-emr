@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { eq, and, isNull, desc, asc, sql, sum, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
+import { todayDateInput } from "@/lib/practice-datetime";
 import { createRouter, protectedProcedure, requireRole } from "../trpc";
 import {
   invoices,
@@ -282,8 +283,7 @@ function reopenUnpaidStatus(invoice: {
   dueDate?: string | null;
   sentAt?: Date | string | null;
 }): "finalized" | "sent" | "overdue" {
-  const today = new Date();
-  const todayStr = today.toISOString().slice(0, 10);
+  const todayStr = todayDateInput();
   if (invoice.dueDate && invoice.dueDate < todayStr) {
     return "overdue";
   }

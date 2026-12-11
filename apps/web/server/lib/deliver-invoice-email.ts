@@ -15,7 +15,10 @@ import {
   buildPortalUrl,
   generatePortalAccessToken,
 } from "@/lib/portal-token";
-import { formatVisitDate } from "@/lib/practice-datetime";
+import {
+  formatPracticeShortDate,
+  formatVisitDate,
+} from "@/lib/practice-datetime";
 import { getVenmoHandle } from "@/lib/tax";
 import { queueInvoiceSync } from "@/lib/quickbooks-sync";
 import {
@@ -26,11 +29,12 @@ import {
 function formatInvoiceDateDisplay(
   invoiceDate: string | null,
   sentAt: Date | null,
-  createdAt: Date
+  createdAt: Date,
+  timezone?: string | null,
 ): string {
   if (invoiceDate) return formatVisitDate(invoiceDate);
-  if (sentAt) return new Date(sentAt).toLocaleDateString();
-  return new Date(createdAt).toLocaleDateString();
+  if (sentAt) return formatPracticeShortDate(sentAt, timezone);
+  return formatPracticeShortDate(createdAt, timezone);
 }
 
 /**
@@ -180,10 +184,11 @@ export async function deliverInvoiceEmail(
     clientDisplayId: invoice.clientDisplayId ?? undefined,
     patientName: invoice.patientName ?? undefined,
     invoiceNumber: invoiceNumberLabel,
-    invoiceDate: formatInvoiceDateDisplay(
+    invoiceDate:       formatInvoiceDateDisplay(
       invoice.invoiceDate,
       invoice.sentAt,
-      invoice.createdAt
+      invoice.createdAt,
+      emailCtx.timezone
     ),
     dueDate: invoice.dueDate ? formatVisitDate(invoice.dueDate) : undefined,
     status: invoice.status,

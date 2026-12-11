@@ -23,7 +23,12 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { generateInvoicePdf } from "@/lib/pdf";
 import { buildInvoicePdfItems } from "@/lib/invoice-line-order";
-import { formatVisitDate } from "@/lib/practice-datetime";
+import {
+  formatPracticeShortDate,
+  formatVisitDate,
+  todayDateInput,
+} from "@/lib/practice-datetime";
+import { usePracticeTimezone } from "@/lib/use-practice-timezone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TableSkeleton } from "@/components/common/loading";
@@ -469,6 +474,7 @@ function InvoiceRow({
   practiceAddress?: string;
   venmoHandle?: string;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const detail = trpc.billing.getInvoice.useQuery(
     { id: invoice.id },
     { enabled: isExpanded }
@@ -527,7 +533,7 @@ function InvoiceRow({
           {invoice.invoiceDate
             ? formatVisitDate(invoice.invoiceDate)
             : invoice.createdAt
-              ? new Date(invoice.createdAt).toLocaleDateString()
+              ? formatPracticeShortDate(invoice.createdAt, practiceTimezone)
               : "\u2014"}
         </td>
         <td className="px-4 py-3 text-right">
@@ -717,8 +723,8 @@ function InvoiceRow({
                             invoiceDate: d.invoiceDate
                               ? formatVisitDate(d.invoiceDate)
                               : d.createdAt
-                                ? new Date(d.createdAt).toLocaleDateString()
-                                : new Date().toLocaleDateString(),
+                                ? formatPracticeShortDate(d.createdAt, practiceTimezone)
+                                : formatVisitDate(todayDateInput(practiceTimezone)),
                             dueDate: d.dueDate
                               ? formatVisitDate(d.dueDate)
                               : undefined,
@@ -840,8 +846,8 @@ function InvoiceRow({
                             invoiceDate: d.invoiceDate
                               ? formatVisitDate(d.invoiceDate)
                               : d.createdAt
-                                ? new Date(d.createdAt).toLocaleDateString()
-                                : new Date().toLocaleDateString(),
+                                ? formatPracticeShortDate(d.createdAt, practiceTimezone)
+                                : formatVisitDate(todayDateInput(practiceTimezone)),
                             dueDate: d.dueDate
                               ? formatVisitDate(d.dueDate)
                               : undefined,
@@ -1611,6 +1617,7 @@ function PaymentSection({
   forceOpen?: boolean;
   onForceOpenClose?: () => void;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const [showPaymentForm, setShowPaymentForm] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<string>("cash");
@@ -1889,7 +1896,7 @@ function PaymentSection({
               >
                 <td className="py-2 text-muted-foreground">
                   {payment.receivedAt
-                    ? new Date(payment.receivedAt).toLocaleDateString()
+                    ? formatPracticeShortDate(payment.receivedAt, practiceTimezone)
                     : "\u2014"}
                 </td>
                 <td className="py-2 text-right tabular-nums font-medium text-green-600">

@@ -3,6 +3,7 @@
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { trpc } from "@/lib/trpc";
+import { formatPracticeDateTime } from "@/lib/practice-datetime";
 
 const statusStyles: Record<string, string> = {
   scheduled: "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300",
@@ -24,15 +25,8 @@ const speciesEmoji: Record<string, string> = {
   other: "🐾",
 };
 
-function formatDateTime(d: string | Date): string {
-  return new Date(d).toLocaleString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+function formatDateTime(d: string | Date, timezone?: string | null): string {
+  return formatPracticeDateTime(d, timezone);
 }
 
 function formatStatusLabel(status: string): string {
@@ -61,9 +55,11 @@ export default function AppointmentsPage() {
     );
   }
 
+  const timezone = data?.practiceTimezone;
+  const appointments = data?.appointments ?? [];
   const now = new Date();
-  const upcoming = (data || []).filter((a) => new Date(a.startTime) >= now && a.status !== "cancelled");
-  const past = (data || []).filter((a) => new Date(a.startTime) < now || a.status === "cancelled");
+  const upcoming = appointments.filter((a) => new Date(a.startTime) >= now && a.status !== "cancelled");
+  const past = appointments.filter((a) => new Date(a.startTime) < now || a.status === "cancelled");
 
   return (
     <div>
@@ -97,7 +93,7 @@ export default function AppointmentsPage() {
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="font-medium text-foreground">
-                      {formatDateTime(appt.startTime)}
+                      {formatDateTime(appt.startTime, timezone)}
                     </p>
                     <p className="text-sm text-muted-foreground mt-1">
                       {appt.patientSpecies && (
@@ -146,7 +142,7 @@ export default function AppointmentsPage() {
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="font-medium text-foreground/90">
-                      {formatDateTime(appt.startTime)}
+                      {formatDateTime(appt.startTime, timezone)}
                     </p>
                     <p className="text-sm text-muted-foreground mt-1">
                       {appt.patientSpecies && (

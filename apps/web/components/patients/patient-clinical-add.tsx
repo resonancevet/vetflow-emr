@@ -11,7 +11,7 @@ import {
   resolveVaccineProtocols,
   vaccineProtocolKeys,
 } from "@/lib/vaccination-due";
-import { formatVisitDate } from "@/lib/practice-datetime";
+import { formatVisitDate, todayDateInput } from "@/lib/practice-datetime";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -1240,7 +1240,7 @@ export function PrescriptionForm({
   const [dosage, setDosage] = useState("");
   const [frequency, setFrequency] = useState("");
   const [startDate, setStartDate] = useState(
-    new Date().toISOString().slice(0, 10)
+    todayDateInput()
   );
   const [instructions, setInstructions] = useState("");
   const [product, setProduct] = useState<CatalogProduct | null>(null);
@@ -1471,7 +1471,7 @@ export function LabTestForm({
   const [testName, setTestName] = useState("");
   const [notes, setNotes] = useState("");
   const [resultDate, setResultDate] = useState(
-    new Date().toISOString().slice(0, 10)
+    todayDateInput()
   );
   const [extras, setExtras] = useState<ExtraStockItem[]>([]);
 

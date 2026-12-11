@@ -40,7 +40,10 @@ import {
 import { getEmailTemplatesFromSettings } from "@/lib/email-templates";
 import {
   formatPracticeDate,
+  formatPracticeShortDate,
   formatPracticeTime,
+  formatVisitDate,
+  todayDateInput,
 } from "@/lib/practice-datetime";
 import { autoFinalizeStaleSoapNotes } from "@/lib/record-lockdown";
 
@@ -632,6 +635,13 @@ export const dashboardRouter = createRouter({
   listTasks: protectedProcedure.query(async ({ ctx }) => {
     await autoFinalizeStaleSoapNotes(ctx.db);
 
+    const [practiceTzRow] = await ctx.db
+      .select({ timezone: practices.timezone })
+      .from(practices)
+      .where(eq(practices.id, ctx.practiceId))
+      .limit(1);
+    const practiceTimezone = practiceTzRow?.timezone ?? "America/New_York";
+
     const now = new Date();
     const todayStart = new Date(
       now.getFullYear(),
@@ -666,12 +676,7 @@ export const dashboardRouter = createRouter({
 
     const tasks: Task[] = [];
 
-    const todayStr = (() => {
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, "0");
-      const d = String(now.getDate()).padStart(2, "0");
-      return `${y}-${m}-${d}`;
-    })();
+    const todayStr = todayDateInput(practiceTimezone, now);
     const sevenDaysAgoStr = (() => {
       const d = new Date(todayStart);
       d.setDate(d.getDate() - 7);
@@ -1151,11 +1156,7 @@ export const dashboardRouter = createRouter({
         .filter(Boolean)
         .join(" · ");
       const dueLabel = row.dueAt
-        ? row.dueAt.toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-          })
+        ? formatPracticeShortDate(row.dueAt, practiceTimezone)
         : "";
       const href = row.patientId
         ? `/patients/${row.patientId}`
@@ -1210,19 +1211,7 @@ export const dashboardRouter = createRouter({
     for (const product of expiringProducts) {
       const exp = product.expirationDate!;
       const expired = exp < todayStr;
-      const expLabel = (() => {
-        const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(exp);
-        if (!match) return exp;
-        return new Date(
-          Number(match[1]),
-          Number(match[2]) - 1,
-          Number(match[3])
-        ).toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        });
-      })();
+      const expLabel = formatVisitDate(exp);
       const lot = product.lotNumber ? `Lot ${product.lotNumber}` : null;
       tasks.push({
         id: `inventory-exp-${product.id}`,

@@ -27,7 +27,15 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { generatePrescriptionLabelPdf } from "@/lib/pdf";
 import { normalizeImageForUpload, uploadFileToApi } from "@/lib/upload";
-import { formatVisitDate } from "@/lib/practice-datetime";
+import {
+  formatPracticeDateTime,
+  formatPracticeShortDate,
+  formatVisitDate,
+  toDateInput,
+  toDatetimeLocalValue,
+  todayDateInput,
+} from "@/lib/practice-datetime";
+import { usePracticeTimezone } from "@/lib/use-practice-timezone";
 
 /**
  * Patient-scoped clinical tab bodies.
@@ -97,6 +105,7 @@ export function SoapNotesTab({
   patient: SelectedPatient;
   canCreate: boolean;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const router = useRouter();
   const utils = trpc.useUtils();
   const { data: soapNotes } = trpc.records.listSoapNotes.useQuery({
@@ -234,7 +243,7 @@ export function SoapNotesTab({
                         {note.autoFinalized ? "Auto-locked" : "Signed"} by{" "}
                         {note.finalizedByName ?? "Unknown"} on{" "}
                         {note.finalizedAt
-                          ? new Date(note.finalizedAt).toLocaleString()
+                          ? formatPracticeDateTime(note.finalizedAt, practiceTimezone)
                           : "unknown date"}
                         {note.autoFinalized &&
                           " (24-hour record lock per NH Vet 701.01(c))"}
@@ -304,6 +313,7 @@ function SoapAttachments({
   patientId?: string;
   canUpload: boolean;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const utils = trpc.useUtils();
@@ -497,7 +507,7 @@ function SoapAttachments({
                     )}
                     {file.createdAt && !isRenaming && (
                       <p className="text-xs text-muted-foreground">
-                        {new Date(file.createdAt).toLocaleDateString()}
+                        {formatPracticeShortDate(file.createdAt, practiceTimezone)}
                       </p>
                     )}
                   </div>
@@ -628,6 +638,7 @@ function SoapAddenda({
   patientId: string;
   canAdd: boolean;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const utils = trpc.useUtils();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -706,7 +717,7 @@ function SoapAddenda({
               <p className="text-xs text-muted-foreground">
                 {entry.authorName ?? "Unknown author"} ·{" "}
                 {entry.createdAt
-                  ? new Date(entry.createdAt).toLocaleString()
+                  ? formatPracticeDateTime(entry.createdAt, practiceTimezone)
                   : "Unknown date"}
               </p>
               <p className="mt-1 whitespace-pre-wrap text-sm">{entry.content}</p>
@@ -839,6 +850,7 @@ export function PrescriptionsTab({
   patient: SelectedPatient;
   canManage: boolean;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const utils = trpc.useUtils();
   const { data: prescriptions } = trpc.records.listPrescriptions.useQuery({
     patientId: patient.id,
@@ -893,14 +905,14 @@ export function PrescriptionsTab({
       frequency: rx.frequency ?? "",
       quantity: rx.quantity != null ? String(rx.quantity) : "",
       refillsRemaining: String(rx.refillsRemaining ?? 0),
-      startDate: rx.startDate ?? new Date().toISOString().slice(0, 10),
+      startDate: rx.startDate ?? todayDateInput(),
       endDate: rx.endDate ?? "",
       status: (rx.status ?? "active") as typeof form.status,
       instructions: rx.instructions ?? "",
       route: (rx.route ?? "oral") as typeof form.route,
       responseToTreatment: rx.responseToTreatment ?? "",
       administeredAt: rx.administeredAt
-        ? new Date(rx.administeredAt).toISOString().slice(0, 16)
+        ? toDatetimeLocalValue(rx.administeredAt)
         : "",
     });
   };
@@ -1146,8 +1158,8 @@ export function PrescriptionsTab({
                               instructions: rx.instructions ?? undefined,
                               prescribedBy: rx.prescriberName ?? "",
                               startDate: rx.startDate
-                                ? new Date(rx.startDate).toLocaleDateString()
-                                : new Date().toLocaleDateString(),
+                                ? formatVisitDate(rx.startDate)
+                                : formatVisitDate(todayDateInput()),
                               quantity:
                                 rx.quantity != null ? String(rx.quantity) : undefined,
                               refillsRemaining: rx.refillsRemaining ?? undefined,
@@ -1201,26 +1213,22 @@ export function PrescriptionsTab({
 
 function formatProblemDate(value: string | Date | null | undefined) {
   if (!value) return null;
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
-    const [year, month, day] = value.slice(0, 10).split("-").map(Number);
-    return new Date(year, month - 1, day).toLocaleDateString();
-  }
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString();
+  const formatted = formatVisitDate(value);
+  return formatted === "No date" ? null : formatted;
 }
 
 function problemOnsetInput(value: string | Date | null | undefined) {
   if (!value) return "";
+  return toVisitDateInputSafe(value);
+}
+
+function toVisitDateInputSafe(value: string | Date) {
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
     return value.slice(0, 10);
   }
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return toDateInput(date);
 }
 
 export function ProblemsTab({
@@ -1230,6 +1238,7 @@ export function ProblemsTab({
   patient: SelectedPatient;
   canManage: boolean;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const utils = trpc.useUtils();
   const { data: problems } = trpc.records.listProblems.useQuery({
     patientId: patient.id,
@@ -1510,6 +1519,7 @@ export function LabResultsTab({
   patient: SelectedPatient;
   canManage: boolean;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const [showLabForm, setShowLabForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({
@@ -1850,9 +1860,9 @@ export function LabResultsTab({
                           }
                         />
                       ) : lab.resultDate ? (
-                        new Date(lab.resultDate).toLocaleDateString()
+                        formatVisitDate(lab.resultDate)
                       ) : lab.createdAt ? (
-                        new Date(lab.createdAt).toLocaleDateString()
+                        formatPracticeShortDate(lab.createdAt, practiceTimezone)
                       ) : (
                         "--"
                       )}
@@ -2069,6 +2079,7 @@ export function ProceduresTab({
   patient: SelectedPatient;
   canManage: boolean;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const [showProcedureForm, setShowProcedureForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({
@@ -2380,7 +2391,7 @@ export function ProceduresTab({
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {proc.createdAt
-                        ? new Date(proc.createdAt).toLocaleDateString()
+                        ? formatPracticeShortDate(proc.createdAt, practiceTimezone)
                         : "--"}
                     </td>
                     <td className="px-4 py-3 text-right">

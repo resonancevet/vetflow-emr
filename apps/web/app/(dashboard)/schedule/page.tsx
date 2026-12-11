@@ -18,6 +18,11 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import {
+  formatPracticeTime,
+  resolvePracticeTimezone,
+} from "@/lib/practice-datetime";
+import { usePracticeTimezone } from "@/lib/use-practice-timezone";
 
 // --- Constants ---
 
@@ -57,8 +62,9 @@ const STATUS_LABELS: Record<AppointmentStatus, string> = {
 
 // --- Helpers ---
 
-function formatDate(date: Date): string {
+function formatDate(date: Date, timezone?: string | null): string {
   return date.toLocaleDateString("en-US", {
+    timeZone: resolvePracticeTimezone(timezone),
     weekday: "long",
     year: "numeric",
     month: "long",
@@ -66,12 +72,8 @@ function formatDate(date: Date): string {
   });
 }
 
-function formatTime(date: Date): string {
-  return date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
+function formatTime(date: Date, timezone?: string | null): string {
+  return formatPracticeTime(date, timezone);
 }
 
 function toISODate(date: Date): string {
@@ -294,6 +296,7 @@ function AppointmentBlock({
   columnCount,
   hourHeight,
   startHour,
+  timezone,
 }: {
   appointment: Appointment;
   onClick: () => void;
@@ -301,6 +304,7 @@ function AppointmentBlock({
   columnCount: number;
   hourHeight: number;
   startHour: number;
+  timezone?: string | null;
 }) {
   const start = new Date(appointment.startTime);
   const end = new Date(appointment.endTime);
@@ -355,7 +359,7 @@ function AppointmentBlock({
           {appointment.isBlock
             ? "Schedule block"
             : appointment.typeName || "Appointment"}{" "}
-          &middot; {formatTime(start)} - {formatTime(end)}
+          &middot; {formatTime(start, timezone)} - {formatTime(end, timezone)}
         </div>
       )}
     </button>
@@ -368,12 +372,14 @@ function AppointmentDetailPopover({
   onStatusChange,
   onEdit,
   isUpdating,
+  timezone,
 }: {
   appointment: Appointment;
   onClose: () => void;
   onStatusChange: (id: string, status: AppointmentStatus) => void;
   onEdit: () => void;
   isUpdating: boolean;
+  timezone?: string | null;
 }) {
   const popoverRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -481,7 +487,7 @@ function AppointmentDetailPopover({
             <div className="flex items-center gap-2 text-muted-foreground">
               <Clock className="h-3.5 w-3.5" />
               <span>
-                {formatTime(start)} - {formatTime(end)}
+                {formatTime(start, timezone)} - {formatTime(end, timezone)}
               </span>
             </div>
             {appointment.doctorName && (
@@ -1137,6 +1143,7 @@ export default function SchedulePage() {
 }
 
 function SchedulePageContent() {
+  const practiceTimezone = usePracticeTimezone();
   const [hourHeight, setHourHeight] = useState(HOUR_HEIGHT_DEFAULT);
 
   useEffect(() => {
@@ -1268,7 +1275,7 @@ function SchedulePageContent() {
           </Button>
         </div>
 
-        <h3 className="text-sm font-medium">{formatDate(currentDate)}</h3>
+        <h3 className="text-sm font-medium">{formatDate(currentDate, practiceTimezone)}</h3>
 
         <div className="ml-auto flex items-center gap-2">
           {/* New Appointment button */}
@@ -1377,6 +1384,7 @@ function SchedulePageContent() {
                         columnCount={slot.columnCount}
                         hourHeight={hourHeight}
                         startHour={startHour}
+                        timezone={practiceTimezone}
                       />
                     );
                   });
@@ -1415,6 +1423,7 @@ function SchedulePageContent() {
             setSelectedAppointment(null);
           }}
           isUpdating={updateStatus.isPending}
+          timezone={practiceTimezone}
         />
       )}
 

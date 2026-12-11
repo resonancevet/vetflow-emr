@@ -37,6 +37,11 @@ import {
 import { createRouter, protectedProcedure, requireRole } from "../trpc";
 import { vaccineProtocolKeys } from "@/lib/vaccination-due";
 import {
+  formatPracticeShortDate,
+  formatVisitDate,
+  todayDateInput,
+} from "@/lib/practice-datetime";
+import {
   formatCertificateAge,
   formatCertificateWeightLb,
   formatLotExpirationLabel,
@@ -214,6 +219,7 @@ async function generateAndFileRabiesCertificate(
       name: practices.name,
       address: practices.address,
       phone: practices.phone,
+      timezone: practices.timezone,
     })
     .from(practices)
     .where(eq(practices.id, ctx.practiceId))
@@ -278,13 +284,12 @@ async function generateAndFileRabiesCertificate(
     weight: weightLabel,
     microchip: patient.microchipNumber ?? undefined,
     tagNumber: opts.tagNumber,
-    vaccinationDate: new Date(opts.administeredAt).toLocaleDateString(),
+    vaccinationDate: formatPracticeShortDate(
+      opts.administeredAt,
+      practice?.timezone
+    ),
     nextDueDate: opts.nextDueDate
-      ? new Date(
-          Number(opts.nextDueDate.slice(0, 4)),
-          Number(opts.nextDueDate.slice(5, 7)) - 1,
-          Number(opts.nextDueDate.slice(8, 10))
-        ).toLocaleDateString()
+      ? formatVisitDate(opts.nextDueDate)
       : undefined,
     veterinarianName: vet?.name ?? ctx.user.name ?? "Veterinarian",
     licenseNumber: vet?.licenseNumber ?? undefined,
@@ -876,10 +881,11 @@ export const recordsRouter = createRouter({
       for (const row of soapFiles) {
         const note = row.entityId ? noteById.get(row.entityId) : undefined;
         const when =
-          note?.visitDate ||
-          (note?.createdAt
-            ? new Date(note.createdAt).toLocaleDateString()
-            : null);
+          note?.visitDate
+            ? formatVisitDate(note.visitDate)
+            : note?.createdAt
+              ? formatPracticeShortDate(note.createdAt)
+              : null;
         docs.push({
           ...mapFileRow(row),
           source: "soap",
@@ -894,10 +900,11 @@ export const recordsRouter = createRouter({
           : undefined;
         const note = parentNoteId ? noteById.get(parentNoteId) : undefined;
         const when =
-          note?.visitDate ||
-          (note?.createdAt
-            ? new Date(note.createdAt).toLocaleDateString()
-            : null);
+          note?.visitDate
+            ? formatVisitDate(note.visitDate)
+            : note?.createdAt
+              ? formatPracticeShortDate(note.createdAt)
+              : null;
         docs.push({
           ...mapFileRow(row),
           source: "soap_addendum",
@@ -1354,7 +1361,7 @@ export const recordsRouter = createRouter({
           status: input.status,
           resolvedDate:
             input.status === "resolved"
-              ? new Date().toISOString().slice(0, 10)
+              ? todayDateInput()
               : null,
         })
         .where(
@@ -1388,7 +1395,7 @@ export const recordsRouter = createRouter({
           onsetDate: input.onsetDate || null,
           resolvedDate:
             input.status === "resolved"
-              ? new Date().toISOString().slice(0, 10)
+              ? todayDateInput()
               : null,
         })
         .where(

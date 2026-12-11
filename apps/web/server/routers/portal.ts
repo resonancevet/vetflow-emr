@@ -57,7 +57,7 @@ export const portalRouter = createRouter({
       const client = await getClientByToken(ctx.db, input.token);
 
       const [practice] = await ctx.db
-        .select({ name: practices.name })
+        .select({ name: practices.name, timezone: practices.timezone })
         .from(practices)
         .where(eq(practices.id, client.practiceId))
         .limit(1);
@@ -110,6 +110,7 @@ export const portalRouter = createRouter({
         email: client.email,
         phone: client.phone,
         practiceName: practice?.name ?? "Pet Portal",
+        practiceTimezone: practice?.timezone ?? "America/New_York",
         patients: clientPatients,
         accountHolders: [
           {
@@ -159,61 +160,68 @@ export const portalRouter = createRouter({
         });
       }
 
-      const [weights, allergies, vaccinations, activeRx] = await Promise.all([
-        ctx.db
-          .select({
-            id: patientWeights.id,
-            weightKg: patientWeights.weightKg,
-            recordedAt: patientWeights.recordedAt,
-          })
-          .from(patientWeights)
-          .where(eq(patientWeights.patientId, input.patientId))
-          .orderBy(desc(patientWeights.recordedAt)),
+      const [[practice], weights, allergies, vaccinations, activeRx] =
+        await Promise.all([
+          ctx.db
+            .select({ timezone: practices.timezone })
+            .from(practices)
+            .where(eq(practices.id, client.practiceId))
+            .limit(1),
+          ctx.db
+            .select({
+              id: patientWeights.id,
+              weightKg: patientWeights.weightKg,
+              recordedAt: patientWeights.recordedAt,
+            })
+            .from(patientWeights)
+            .where(eq(patientWeights.patientId, input.patientId))
+            .orderBy(desc(patientWeights.recordedAt)),
 
-        ctx.db
-          .select({
-            id: patientAllergies.id,
-            allergen: patientAllergies.allergen,
-            reaction: patientAllergies.reaction,
-            severity: patientAllergies.severity,
-          })
-          .from(patientAllergies)
-          .where(eq(patientAllergies.patientId, input.patientId)),
+          ctx.db
+            .select({
+              id: patientAllergies.id,
+              allergen: patientAllergies.allergen,
+              reaction: patientAllergies.reaction,
+              severity: patientAllergies.severity,
+            })
+            .from(patientAllergies)
+            .where(eq(patientAllergies.patientId, input.patientId)),
 
-        ctx.db
-          .select({
-            id: vaccinationRecords.id,
-            vaccineName: vaccinationRecords.vaccineName,
-            administeredAt: vaccinationRecords.administeredAt,
-            nextDueDate: vaccinationRecords.nextDueDate,
-          })
-          .from(vaccinationRecords)
-          .where(eq(vaccinationRecords.patientId, input.patientId))
-          .orderBy(desc(vaccinationRecords.administeredAt)),
+          ctx.db
+            .select({
+              id: vaccinationRecords.id,
+              vaccineName: vaccinationRecords.vaccineName,
+              administeredAt: vaccinationRecords.administeredAt,
+              nextDueDate: vaccinationRecords.nextDueDate,
+            })
+            .from(vaccinationRecords)
+            .where(eq(vaccinationRecords.patientId, input.patientId))
+            .orderBy(desc(vaccinationRecords.administeredAt)),
 
-        ctx.db
-          .select({
-            id: prescriptions.id,
-            medicationName: prescriptions.medicationName,
-            dosage: prescriptions.dosage,
-            frequency: prescriptions.frequency,
-            startDate: prescriptions.startDate,
-            endDate: prescriptions.endDate,
-            instructions: prescriptions.instructions,
-            status: prescriptions.status,
-            refillsRemaining: prescriptions.refillsRemaining,
-          })
-          .from(prescriptions)
-          .where(
-            and(
-              eq(prescriptions.patientId, input.patientId),
-              eq(prescriptions.status, "active")
-            )
-          ),
-      ]);
+          ctx.db
+            .select({
+              id: prescriptions.id,
+              medicationName: prescriptions.medicationName,
+              dosage: prescriptions.dosage,
+              frequency: prescriptions.frequency,
+              startDate: prescriptions.startDate,
+              endDate: prescriptions.endDate,
+              instructions: prescriptions.instructions,
+              status: prescriptions.status,
+              refillsRemaining: prescriptions.refillsRemaining,
+            })
+            .from(prescriptions)
+            .where(
+              and(
+                eq(prescriptions.patientId, input.patientId),
+                eq(prescriptions.status, "active")
+              )
+            ),
+        ]);
 
       return {
         ...patient,
+        practiceTimezone: practice?.timezone ?? "America/New_York",
         weights,
         allergies,
         vaccinations,
@@ -226,26 +234,39 @@ export const portalRouter = createRouter({
     .query(async ({ ctx, input }) => {
       const client = await getClientByToken(ctx.db, input.token);
 
-      const rows = await ctx.db
-        .select({
-          id: appointments.id,
-          startTime: appointments.startTime,
-          endTime: appointments.endTime,
-          status: appointments.status,
-          notes: appointments.notes,
-          patientName: patients.name,
-          patientSpecies: patients.species,
-          doctorName: users.name,
-          typeName: appointmentTypes.name,
-        })
-        .from(appointments)
-        .leftJoin(patients, eq(appointments.patientId, patients.id))
-        .leftJoin(users, eq(appointments.doctorId, users.id))
-        .leftJoin(appointmentTypes, eq(appointments.typeId, appointmentTypes.id))
-        .where(eq(appointments.clientId, client.id))
-        .orderBy(desc(appointments.startTime));
+      const [[practice], rows] = await Promise.all([
+        ctx.db
+          .select({ timezone: practices.timezone })
+          .from(practices)
+          .where(eq(practices.id, client.practiceId))
+          .limit(1),
+        ctx.db
+          .select({
+            id: appointments.id,
+            startTime: appointments.startTime,
+            endTime: appointments.endTime,
+            status: appointments.status,
+            notes: appointments.notes,
+            patientName: patients.name,
+            patientSpecies: patients.species,
+            doctorName: users.name,
+            typeName: appointmentTypes.name,
+          })
+          .from(appointments)
+          .leftJoin(patients, eq(appointments.patientId, patients.id))
+          .leftJoin(users, eq(appointments.doctorId, users.id))
+          .leftJoin(
+            appointmentTypes,
+            eq(appointments.typeId, appointmentTypes.id)
+          )
+          .where(eq(appointments.clientId, client.id))
+          .orderBy(desc(appointments.startTime)),
+      ]);
 
-      return rows;
+      return {
+        practiceTimezone: practice?.timezone ?? "America/New_York",
+        appointments: rows,
+      };
     }),
 
   getInvoices: publicProcedure
@@ -253,24 +274,36 @@ export const portalRouter = createRouter({
     .query(async ({ ctx, input }) => {
       const client = await getClientByToken(ctx.db, input.token);
 
-      const rows = await ctx.db
-        .select({
-          id: invoices.id,
-          status: invoices.status,
-          subtotal: invoices.subtotal,
-          tax: invoices.tax,
-          total: invoices.total,
-          paidAmount: invoices.paidAmount,
-          dueDate: invoices.dueDate,
-          createdAt: invoices.createdAt,
-          patientName: patients.name,
-        })
-        .from(invoices)
-        .leftJoin(patients, eq(invoices.patientId, patients.id))
-        .where(and(eq(invoices.clientId, client.id), isNull(invoices.deletedAt)))
-        .orderBy(desc(invoices.createdAt));
+      const [[practice], rows] = await Promise.all([
+        ctx.db
+          .select({ timezone: practices.timezone })
+          .from(practices)
+          .where(eq(practices.id, client.practiceId))
+          .limit(1),
+        ctx.db
+          .select({
+            id: invoices.id,
+            status: invoices.status,
+            subtotal: invoices.subtotal,
+            tax: invoices.tax,
+            total: invoices.total,
+            paidAmount: invoices.paidAmount,
+            dueDate: invoices.dueDate,
+            createdAt: invoices.createdAt,
+            patientName: patients.name,
+          })
+          .from(invoices)
+          .leftJoin(patients, eq(invoices.patientId, patients.id))
+          .where(
+            and(eq(invoices.clientId, client.id), isNull(invoices.deletedAt))
+          )
+          .orderBy(desc(invoices.createdAt)),
+      ]);
 
-      return rows;
+      return {
+        practiceTimezone: practice?.timezone ?? "America/New_York",
+        invoices: rows,
+      };
     }),
 
   requestAppointment: publicProcedure

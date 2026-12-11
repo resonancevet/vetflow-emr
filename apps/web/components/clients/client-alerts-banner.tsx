@@ -15,6 +15,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { toDateInput } from "@/lib/practice-datetime";
 
 type AlertType = "billing" | "other";
 type AlertSeverity = "info" | "warning" | "critical";
@@ -254,7 +255,7 @@ export function ClientAlertsBanner({
                               title: alert.title,
                               notes: alert.notes ?? "",
                               expiresAt: alert.expiresAt
-                                ? new Date(alert.expiresAt).toISOString().slice(0, 10)
+                                ? toDateInput(new Date(alert.expiresAt))
                                 : "",
                             });
                             setEditSnapshot({ updatedAt: alert.updatedAt });

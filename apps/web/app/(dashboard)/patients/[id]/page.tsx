@@ -55,7 +55,13 @@ import {
   ScheduleReminderModal,
   StaffRemindersPanel,
 } from "@/components/reminders/schedule-reminder-modal";
-import { formatVisitDate } from "@/lib/practice-datetime";
+import {
+  calculateAge,
+  formatPracticeShortDate,
+  formatVisitDate,
+  toDateInput,
+} from "@/lib/practice-datetime";
+import { usePracticeTimezone } from "@/lib/use-practice-timezone";
 import { vaccineProtocolKeys } from "@/lib/vaccination-due";
 import { recordPatientView } from "@/lib/recent-patients";
 import {
@@ -96,28 +102,11 @@ function formatSex(sex: string | null): string {
   return labels[sex] ?? sex;
 }
 
-function calculateAge(dob: string | null): string {
-  if (!dob) return "Unknown";
-  const birth = new Date(dob);
-  const now = new Date();
-  const years = now.getFullYear() - birth.getFullYear();
-  const months = now.getMonth() - birth.getMonth();
-  const adjustedMonths = months < 0 ? months + 12 : months;
-  const adjustedYears = months < 0 ? years - 1 : years;
-
-  if (adjustedYears === 0) {
-    return `${adjustedMonths} month${adjustedMonths !== 1 ? "s" : ""}`;
-  }
-  if (adjustedMonths === 0) {
-    return `${adjustedYears} year${adjustedYears !== 1 ? "s" : ""}`;
-  }
-  return `${adjustedYears}y ${adjustedMonths}m`;
-}
-
 export default function PatientDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { data: session } = useSession();
+  const practiceTimezone = usePracticeTimezone();
   const userRole = session?.user?.role;
   const canCreateSoap =
     userRole !== "front_desk" && userRole !== "technician";
@@ -217,11 +206,9 @@ export default function PatientDetailPage() {
         vaccinations: vaccinations.map((v) => ({
           name: v.vaccineName,
           date: v.administeredAt
-            ? new Date(v.administeredAt).toLocaleDateString()
+            ? formatPracticeShortDate(v.administeredAt, practiceTimezone)
             : "Unknown",
-          nextDue: v.nextDueDate
-            ? new Date(v.nextDueDate).toLocaleDateString()
-            : undefined,
+          nextDue: v.nextDueDate ? formatVisitDate(v.nextDueDate) : undefined,
         })),
         recentNotes: soapNotes.slice(0, 5).map((n) => ({
           date: formatVisitDate(n.visitDate ?? n.createdAt),
@@ -405,9 +392,7 @@ export default function PatientDetailPage() {
                 <div>
                   <dt className="text-xs text-muted-foreground">Date of Birth</dt>
                   <dd className="mt-0.5 text-sm font-medium">
-                    {patient.dob
-                      ? new Date(patient.dob).toLocaleDateString()
-                      : "\u2014"}
+                    {patient.dob ? formatVisitDate(patient.dob) : "\u2014"}
                   </dd>
                 </div>
                 <div>
@@ -440,9 +425,10 @@ export default function PatientDetailPage() {
                     {patient.weights?.[0]?.weightKg
                       ? `${formatWeight(patient.weights[0].weightKg)}${
                           patient.weights[0].recordedAt
-                            ? ` (${new Date(
-                                patient.weights[0].recordedAt
-                              ).toLocaleDateString()})`
+                            ? ` (${formatPracticeShortDate(
+                                patient.weights[0].recordedAt,
+                                practiceTimezone
+                              )})`
                             : ""
                         }`
                       : "\u2014"}
@@ -893,6 +879,7 @@ function VaccinationsTab({
   patientId: string;
   canManage: boolean;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const utils = trpc.useUtils();
   const { data: vaccinations, isLoading } =
     trpc.records.listVaccinations.useQuery({ patientId });
@@ -937,13 +924,7 @@ function VaccinationsTab({
       tagNumber: vax.tagNumber ?? "",
       manufacturer: vax.manufacturer ?? "",
       administeredAt: vax.administeredAt
-        ? (() => {
-            const d = new Date(vax.administeredAt);
-            const y = d.getFullYear();
-            const m = String(d.getMonth() + 1).padStart(2, "0");
-            const day = String(d.getDate()).padStart(2, "0");
-            return `${y}-${m}-${day}`;
-          })()
+        ? toDateInput(new Date(vax.administeredAt))
         : "",
       nextDueDate: vax.nextDueDate ?? "",
       notes: vax.notes ?? "",
@@ -1046,7 +1027,10 @@ function VaccinationsTab({
                       }
                     />
                   ) : vax.administeredAt ? (
-                    new Date(vax.administeredAt).toLocaleDateString()
+                    formatPracticeShortDate(
+                      vax.administeredAt,
+                      practiceTimezone
+                    )
                   ) : (
                     "\u2014"
                   )}
@@ -1061,7 +1045,7 @@ function VaccinationsTab({
                       }
                     />
                   ) : vax.nextDueDate ? (
-                    new Date(vax.nextDueDate).toLocaleDateString()
+                    formatVisitDate(vax.nextDueDate)
                   ) : (
                     "\u2014"
                   )}
@@ -1303,6 +1287,7 @@ function WeightRow({
   canManage: boolean;
   patientId: string;
 }) {
+  const practiceTimezone = usePracticeTimezone();
   const utils = trpc.useUtils();
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -1358,7 +1343,7 @@ function WeightRow({
     <tr className="border-b border-border last:border-0 align-middle">
       <td className="px-4 py-3">
         {weight.recordedAt
-          ? new Date(weight.recordedAt).toLocaleDateString()
+          ? formatPracticeShortDate(weight.recordedAt, practiceTimezone)
           : "\u2014"}
       </td>
       <td className="px-4 py-3 font-medium">

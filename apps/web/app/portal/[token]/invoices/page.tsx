@@ -4,6 +4,10 @@ import { useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { trpc } from "@/lib/trpc";
+import {
+  formatPracticeShortDate,
+  formatVisitDate,
+} from "@/lib/practice-datetime";
 
 const statusStyles: Record<string, string> = {
   draft: "bg-muted text-muted-foreground",
@@ -13,13 +17,16 @@ const statusStyles: Record<string, string> = {
   void: "bg-muted text-muted-foreground",
 };
 
-function formatDate(d: string | Date | null): string {
+function formatInvoiceDate(
+  d: string | Date | null,
+  timezone?: string | null,
+  dateOnly = false,
+): string {
   if (!d) return "N/A";
-  return new Date(d).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  if (dateOnly || (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.trim()))) {
+    return formatVisitDate(d);
+  }
+  return formatPracticeShortDate(d, timezone) || "N/A";
 }
 
 function formatCurrency(amount: string | number | null): string {
@@ -101,6 +108,9 @@ export default function InvoicesPage() {
     );
   }
 
+  const timezone = data?.practiceTimezone;
+  const invoices = data?.invoices ?? [];
+
   return (
     <div>
       <Link
@@ -115,20 +125,20 @@ export default function InvoicesPage() {
 
       <h1 className="text-2xl font-bold text-foreground mb-8">Invoices</h1>
 
-      {!data || data.length === 0 ? (
+      {invoices.length === 0 ? (
         <p className="text-muted-foreground text-center py-12">No invoices yet.</p>
       ) : (
         <>
           {/* Mobile cards */}
           <div className="sm:hidden space-y-3">
-            {data.map((inv) => {
+            {invoices.map((inv) => {
               const balance = parseFloat(String(inv.total)) - parseFloat(String(inv.paidAmount));
               return (
                 <div key={inv.id} className="rounded-xl border border-border p-4">
                   <div className="flex items-start justify-between mb-2">
                     <div>
                       <p className="font-medium text-foreground">{formatCurrency(inv.total)}</p>
-                      <p className="text-sm text-muted-foreground">{formatDate(inv.createdAt)}</p>
+                      <p className="text-sm text-muted-foreground">{formatInvoiceDate(inv.createdAt, timezone)}</p>
                     </div>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${
@@ -152,7 +162,7 @@ export default function InvoicesPage() {
                     )}
                   </div>
                   {inv.dueDate && (
-                    <p className="text-xs text-muted-foreground mt-1">Due: {formatDate(inv.dueDate)}</p>
+                    <p className="text-xs text-muted-foreground mt-1">Due: {formatInvoiceDate(inv.dueDate, timezone, true)}</p>
                   )}
                   {balance > 0 && inv.status !== "void" && (
                     <div className="mt-3">
@@ -180,12 +190,12 @@ export default function InvoicesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {data.map((inv) => {
+                {invoices.map((inv) => {
                   const balance =
                     parseFloat(String(inv.total)) - parseFloat(String(inv.paidAmount));
                   return (
                     <tr key={inv.id}>
-                      <td className="py-3 text-muted-foreground">{formatDate(inv.createdAt)}</td>
+                      <td className="py-3 text-muted-foreground">{formatInvoiceDate(inv.createdAt, timezone)}</td>
                       <td className="py-3 text-foreground">{inv.patientName || "-"}</td>
                       <td className="py-3 text-right font-medium text-foreground">
                         {formatCurrency(inv.total)}
@@ -205,7 +215,7 @@ export default function InvoicesPage() {
                           {inv.status}
                         </span>
                       </td>
-                      <td className="py-3 text-muted-foreground">{formatDate(inv.dueDate)}</td>
+                      <td className="py-3 text-muted-foreground">{formatInvoiceDate(inv.dueDate, timezone, true)}</td>
                       <td className="py-3">
                         {balance > 0 && inv.status !== "void" && (
                           <PayButton token={token} invoiceId={inv.id} />

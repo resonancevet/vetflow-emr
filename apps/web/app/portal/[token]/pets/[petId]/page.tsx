@@ -4,6 +4,12 @@ import { useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { trpc } from "@/lib/trpc";
+import {
+  calculateAge,
+  formatPracticeShortDate,
+  formatVisitDate,
+  parseDateOnly,
+} from "@/lib/practice-datetime";
 
 const speciesEmoji: Record<string, string> = {
   canine: "🐶",
@@ -15,25 +21,14 @@ const speciesEmoji: Record<string, string> = {
   other: "🐾",
 };
 
-function calculateAge(dob: string | null): string {
-  if (!dob) return "Unknown age";
-  const birth = new Date(dob);
-  const now = new Date();
-  const years = now.getFullYear() - birth.getFullYear();
-  const months = now.getMonth() - birth.getMonth();
-  const totalMonths = years * 12 + months;
-  if (totalMonths < 12) return `${totalMonths} month${totalMonths !== 1 ? "s" : ""} old`;
-  const y = Math.floor(totalMonths / 12);
-  return `${y} year${y !== 1 ? "s" : ""} old`;
-}
 
-function formatDate(d: string | Date | null): string {
+
+function formatPortalDate(d: string | Date | null, timezone?: string | null): string {
   if (!d) return "N/A";
-  return new Date(d).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.trim())) {
+    return formatVisitDate(d);
+  }
+  return formatPracticeShortDate(d, timezone) || "N/A";
 }
 
 type Tab = "vaccinations" | "prescriptions" | "weights";
@@ -81,7 +76,8 @@ export default function PetDetailPage() {
     className: string;
   } {
     if (!nextDue) return { label: "No due date", className: "bg-muted text-muted-foreground" };
-    const due = new Date(nextDue);
+    const due = parseDateOnly(nextDue);
+    if (!due) return { label: "No due date", className: "bg-muted text-muted-foreground" };
     const now = new Date();
     const daysUntil = Math.ceil((due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
     if (daysUntil < 0)
@@ -122,7 +118,7 @@ export default function PetDetailPage() {
           <h1 className="text-2xl font-bold text-foreground">{data.name}</h1>
           <p className="text-muted-foreground">
             {data.breed || data.species} &middot; {data.color || ""} &middot;{" "}
-            {calculateAge(data.dob)}
+            {calculateAge(data.dob, { style: "long" })}
           </p>
           <p className="text-sm text-muted-foreground capitalize">
             {data.sex?.replace("_", " ")}
@@ -207,8 +203,8 @@ export default function PetDetailPage() {
                     return (
                       <tr key={v.id}>
                         <td className="py-3 font-medium text-foreground">{v.vaccineName}</td>
-                        <td className="py-3 text-muted-foreground">{formatDate(v.administeredAt)}</td>
-                        <td className="py-3 text-muted-foreground">{formatDate(v.nextDueDate)}</td>
+                        <td className="py-3 text-muted-foreground">{formatPortalDate(v.administeredAt, data.practiceTimezone)}</td>
+                        <td className="py-3 text-muted-foreground">{formatPortalDate(v.nextDueDate, data.practiceTimezone)}</td>
                         <td className="py-3">
                           <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${status.className}`}>
                             {status.label}
@@ -248,7 +244,7 @@ export default function PetDetailPage() {
                       <td className="py-3 text-muted-foreground">{rx.dosage}</td>
                       <td className="py-3 text-muted-foreground">{rx.frequency}</td>
                       <td className="py-3 text-muted-foreground">{rx.refillsRemaining}</td>
-                      <td className="py-3 text-muted-foreground">{formatDate(rx.endDate)}</td>
+                      <td className="py-3 text-muted-foreground">{formatPortalDate(rx.endDate, data.practiceTimezone)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -297,7 +293,7 @@ export default function PetDetailPage() {
                         </span>
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {formatDate(w.recordedAt)}
+                        {formatPortalDate(w.recordedAt, data.practiceTimezone)}
                       </p>
                     </div>
                     {diff !== null && (

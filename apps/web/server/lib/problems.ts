@@ -1,3 +1,4 @@
+import { todayDateInput, toDateInput } from "@/lib/practice-datetime";
 import { and, eq, isNull } from "drizzle-orm";
 import { problemList } from "@openpims/db";
 import type { Database } from "@openpims/db/client";
@@ -9,12 +10,9 @@ export function diagnosisDate(value: Date | string | null | undefined): string {
   }
   const date = value instanceof Date ? value : value ? new Date(value) : new Date();
   if (Number.isNaN(date.getTime())) {
-    return new Date().toISOString().slice(0, 10);
+    return todayDateInput();
   }
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return toDateInput(date);
 }
 
 export function parseDiagnosisProblems(diagnosis: string): string[] {

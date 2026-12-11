@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { preferredTimeToDefaultStart } from "@/lib/appointment-request";
 import { formatPhoneDisplay } from "@/lib/phone-format";
+import { parseDateOnly, todayDateInput } from "@/lib/practice-datetime";
 
 type RequestRow = {
   id: string;
@@ -51,17 +52,19 @@ function formatSignalment(input: {
   if (input.sex && SEX_LABELS[input.sex]) parts.push(SEX_LABELS[input.sex]);
   else if (input.sex) parts.push(input.sex.replace(/_/g, " "));
   if (input.dob) {
-    const dob = new Date(input.dob);
-    if (!Number.isNaN(dob.getTime())) {
+    const dob = parseDateOnly(input.dob);
+    if (dob) {
       const now = new Date();
       let years = now.getFullYear() - dob.getFullYear();
-      const m = now.getMonth() - dob.getMonth();
-      if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) years -= 1;
+      let months = now.getMonth() - dob.getMonth();
+      if (now.getDate() < dob.getDate()) months -= 1;
+      if (months < 0) {
+        years -= 1;
+        months += 12;
+      }
       if (years < 1) {
-        const months =
-          (now.getFullYear() - dob.getFullYear()) * 12 +
-          (now.getMonth() - dob.getMonth());
-        parts.push(`${Math.max(months, 0)} mo`);
+        const totalMonths = Math.max(years * 12 + months, 0);
+        parts.push(`${totalMonths} mo`);
       } else {
         parts.push(`${years} yr${years === 1 ? "" : "s"}`);
       }
@@ -132,7 +135,7 @@ export function ApproveAppointmentRequestModal({
     const preferred =
       request.preferredDate && /^\d{4}-\d{2}-\d{2}$/.test(request.preferredDate)
         ? request.preferredDate
-        : new Date().toISOString().slice(0, 10);
+        : todayDateInput();
     setDate(preferred);
     setStartTime(preferredTimeToDefaultStart(request.preferredTime));
     setDuration(30);

@@ -1,21 +1,6 @@
-/** Parse YYYY-MM-DD as a local calendar date (avoids UTC day-shift). */
-export function parseDateOnly(
-  value: string | Date | null | undefined,
-): Date | null {
-  if (!value) return null;
-  if (typeof value === "string") {
-    const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (match) {
-      return new Date(
-        Number(match[1]),
-        Number(match[2]) - 1,
-        Number(match[3]),
-      );
-    }
-  }
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
+import { parseDateOnly } from "@/lib/practice-datetime";
+
+export { parseDateOnly };
 
 export const VACCINE_PROTOCOL_LABELS: Record<string, string> = {
   lyme: "Lyme",

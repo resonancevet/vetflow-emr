@@ -209,6 +209,8 @@ function PracticeInfoTab() {
   const updateMutation = trpc.settings.updatePractice.useMutation({
     onSuccess: () => {
       utils.settings.getPractice.invalidate();
+      utils.settings.getPracticeTimezone.invalidate();
+      utils.appointments.getScheduleHours.invalidate();
       utils.settings.getBillingSettings.invalidate();
       toast.success("Practice info updated");
     },
