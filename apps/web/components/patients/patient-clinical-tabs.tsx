@@ -850,7 +850,6 @@ export function PrescriptionsTab({
   patient: SelectedPatient;
   canManage: boolean;
 }) {
-  const practiceTimezone = usePracticeTimezone();
   const utils = trpc.useUtils();
   const { data: prescriptions } = trpc.records.listPrescriptions.useQuery({
     patientId: patient.id,
@@ -952,7 +951,7 @@ export function PrescriptionsTab({
 
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full min-w-[640px] text-sm">
+      <table className="w-full min-w-[720px] text-sm">
         <thead>
           <tr className="border-b border-border bg-muted/50">
             <th className="px-4 py-3 text-left font-medium text-muted-foreground">
@@ -966,6 +965,9 @@ export function PrescriptionsTab({
             </th>
             <th className="px-4 py-3 text-left font-medium text-muted-foreground">
               Route
+            </th>
+            <th className="px-4 py-3 text-left font-medium text-muted-foreground">
+              Start Date
             </th>
             <th className="px-4 py-3 text-left font-medium text-muted-foreground">
               Status
@@ -1058,6 +1060,20 @@ export function PrescriptionsTab({
                     rx.route ?? "—"
                   )}
                 </td>
+                <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
+                  {isEditing ? (
+                    <Input
+                      type="date"
+                      value={form.startDate}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, startDate: e.target.value }))
+                      }
+                      required
+                    />
+                  ) : (
+                    formatVisitDate(rx.startDate)
+                  )}
+                </td>
                 <td className="px-4 py-3">
                   {isEditing ? (
                     <select
@@ -1088,28 +1104,18 @@ export function PrescriptionsTab({
                 </td>
                 <td className="px-4 py-3">
                   {isEditing ? (
-                    <div className="grid min-w-[11rem] gap-2">
-                      <Input
-                        type="number"
-                        min="0"
-                        value={form.refillsRemaining}
-                        onChange={(e) =>
-                          setForm((f) => ({
-                            ...f,
-                            refillsRemaining: e.target.value,
-                          }))
-                        }
-                        placeholder="Refills"
-                      />
-                      <Input
-                        type="date"
-                        value={form.startDate}
-                        onChange={(e) =>
-                          setForm((f) => ({ ...f, startDate: e.target.value }))
-                        }
-                        required
-                      />
-                    </div>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={form.refillsRemaining}
+                      onChange={(e) =>
+                        setForm((f) => ({
+                          ...f,
+                          refillsRemaining: e.target.value,
+                        }))
+                      }
+                      placeholder="Refills"
+                    />
                   ) : (
                     rx.refillsRemaining ?? 0
                   )}
